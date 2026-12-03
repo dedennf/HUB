@@ -17,6 +17,7 @@
     "@supabase/ssr": "^0.12.7",
     "@supabase/supabase-js": "^2.119.2",
     "cron-parser": "^5.10.6",
+    "exceljs": "^4.4.0",
     "lucide-react": "^1.78.0",
     "next": "16.4.6",
     "react": "19.3.0",
@@ -40,5 +41,8 @@
     "typescript": "^5",
     "vitest": "^5.1.1",
     "ws": "^8.23.0"
+  },
+  "overrides": {
+    "uuid": "^11.1.1"
   }
 }
