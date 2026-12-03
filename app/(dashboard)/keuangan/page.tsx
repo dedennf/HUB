@@ -1,4 +1,4 @@
-import { ChevronRight } from 'lucide-react';
+import { ChevronRight, FileSpreadsheet } from 'lucide-react';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
@@ -124,6 +124,14 @@ async function Transaksi({ ym, today, accounts, categories, jenis }: { ym: strin
         <h2 className="h-section mb-3">Catat transaksi</h2>
         <TransactionForm accounts={accounts} categories={categories} initial={{ kind: jenis, date: today }} />
       </section>
+      <Link href="/keuangan/impor" className="card flex min-h-[60px] items-center gap-3 p-4 hover:ring-1 hover:ring-accent">
+        <FileSpreadsheet size={22} strokeWidth={1.8} className="shrink-0 text-accent" aria-hidden="true" />
+        <span className="min-w-0 flex-1">
+          <span className="block text-[14px] font-semibold">Impor dari Excel</span>
+          <span className="block text-[12px] text-muted">Banyak transaksi terlewat? Isi template, unggah, simpan sekaligus</span>
+        </span>
+        <ChevronRight size={18} strokeWidth={1.8} className="text-muted" aria-hidden="true" />
+      </Link>
       <Section title={formatMonthYear(`${ym}-01`)} action={
         <span className="flex gap-1">
           <Link className="btn px-3" href={`/keuangan?tab=transaksi&bulan=${shiftMonth(ym, -1)}`} aria-label="Bulan sebelumnya">‹</Link>

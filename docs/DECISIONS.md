@@ -781,3 +781,31 @@ Di loop Ra, gambar dikirim sebagai `inlineData` bersama teks berawalan `[gambar]
 Batas waktu: Ra mendapat sisa waktu dari batas fungsi 60 detik setelah ekstraksi pertama, minimal 15 detik.
 
 Percakapan dari gambar dicatat dengan `channel = 'receipt'` (jalur unggahan) supaya tidak perlu migrasi untuk constraint `agent_conversations.channel`. Teks UI yang menyebut "struk" diganti menjadi "gambar" di tempat yang kini berlaku umum.
+
+## D-73 · Impor transaksi dari Excel atau CSV
+**Status: Diputuskan**
+
+Untuk transaksi yang terlewat beberapa hari, halaman **Uang › Transaksi › Impor dari Excel** (`/keuangan/impor`) menyediakan alur tiga langkah:
+
+1. **Template** (`/api/keuangan/impor/template`): file .xlsx berisi tiga lembar.
+   - *Transaksi*: kolom Tanggal, Jam, Jenis, Nominal, Akun, Akun tujuan, Kategori, Catatan, dengan dropdown untuk Jenis, Akun, dan Kategori.
+   - *Daftar*: akun dan kategori milik pengguna, sebagai sumber dropdown.
+   - *Petunjuk*: cara mengisi dan contoh.
+
+   Bisa diisi di Excel, Google Sheets, atau Numbers.
+2. **Pratinjau** (`previewImport`): file .xlsx (dibaca `exceljs`) atau .csv (koma atau titik koma ala Excel Indonesia), maksimal 500 baris dan 2 MB. `lib/tx-import.ts` (fungsi murni) membaca:
+   - tanggal dalam berbagai bentuk: sel tanggal Excel, nomor seri, 03/12/2026, 2026-12-03, 3 Des 2026
+   - nominal seperti "25rb" dan "Rp 25.000"
+   - jenis kosong dianggap pengeluaran
+   - nama akun dan kategori dicocokkan dengan `matchName` yang sama dengan Ra, jadi alias ikut dikenali
+   - urutan kolom boleh berbeda, asal judulnya dikenali
+
+   Hasil per baris:
+   - **Galat** (akun tidak dikenal, tanggal atau nominal rusak, transfer tanpa tujuan): baris tidak bisa disimpan.
+   - **Peringatan** (kategori tidak dikenal, tanggal di masa depan, kemungkinan dobel): baris tetap bisa disimpan.
+   - Baris yang tanggal, akun, jenis, dan nominalnya sama dengan transaksi yang sudah ada tidak dicentang secara bawaan.
+3. **Simpan** (`commitImport`): server memeriksa ulang setiap baris serta kepemilikan akun dan kategori, lalu membuat satu baris `import_batches` dan menyimpan semua transaksi dalam satu perintah insert (semua tersimpan atau tidak sama sekali), dengan `source = 'import'` dan `import_batch_id`. Saldo diperbarui oleh pemicu yang sudah ada.
+
+**Batalkan impor** (`undoImport`) di Riwayat impor menghapus semua transaksi dalam batch itu dan mengembalikan saldo. Butuh dua ketukan supaya tidak terhapus tidak sengaja.
+
+Pengguna sendiri yang memilih baris dan menekan Simpan setelah melihat pratinjau, jadi aturan konfirmasi SPEC 6.3 terpenuhi tanpa kartu Ra. Migrasi 0023 menambah tabel `import_batches` (RLS pemilik) dan kolom `transactions.import_batch_id`. Dependensi `uuid` milik exceljs dipaksa ke ^11.1.1 lewat `overrides` karena versi lamanya punya advisory GHSA-w5hq-g745-h8pq. `npm audit` kini bersih.
