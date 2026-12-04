@@ -9,7 +9,12 @@ export type TxLite = {
   to_account_id: string | null;
   category_id?: string | null;
   occurred_at: string;
+  /** Tertaut ke utang atau piutang (D-74): menggeser saldo, bukan pengeluaran atau pemasukan. */
+  debt_id?: string | null;
 };
+
+/** Transaksi yang dihitung sebagai pengeluaran atau pemasukan sungguhan (bukan pinjam-meminjam). */
+export const isLoanTx = (t: { debt_id?: string | null }) => !!t.debt_id;
 
 export const isReady = (a: Pick<Account, 'type' | 'is_archived'>) => !a.is_archived && a.type !== 'investment';
 
@@ -89,8 +94,8 @@ export function accountChange(accountId: string, txs: TxLite[]): number {
 
 /** Cashflow: pemasukan dan pengeluaran (transfer tidak dihitung). */
 export function cashflow(txs: TxLite[]): { income: number; expense: number; net: number } {
-  const income = txs.filter((t) => t.kind === 'income').reduce((n, t) => n + t.amount, 0);
-  const expense = txs.filter((t) => t.kind === 'expense').reduce((n, t) => n + t.amount, 0);
+  const income = txs.filter((t) => t.kind === 'income' && !isLoanTx(t)).reduce((n, t) => n + t.amount, 0);
+  const expense = txs.filter((t) => t.kind === 'expense' && !isLoanTx(t)).reduce((n, t) => n + t.amount, 0);
   return { income, expense, net: income - expense };
 }
 
@@ -99,7 +104,7 @@ export type BudgetLine = { category: Category; spent: number; budget: number; ra
 /** Budget bulanan per kategori yang punya monthly_budget. daysLeft termasuk hari ini. */
 export function budgetLines(categories: Category[], monthTxs: TxLite[], daysLeft: number): BudgetLine[] {
   const spent = new Map<string, number>();
-  for (const t of monthTxs) if (t.kind === 'expense' && t.category_id) spent.set(t.category_id, (spent.get(t.category_id) ?? 0) + t.amount);
+  for (const t of monthTxs) if (t.kind === 'expense' && t.category_id && !isLoanTx(t)) spent.set(t.category_id, (spent.get(t.category_id) ?? 0) + t.amount);
   return categories
     .filter((c) => c.monthly_budget != null && c.monthly_budget > 0)
     .map((c) => {
@@ -131,7 +136,7 @@ export function safeToSpend(categories: Category[], monthTxs: TxLite[], today: s
   let before = 0;
   let spentToday = 0;
   for (const t of monthTxs) {
-    if (t.kind !== 'expense' || !t.category_id || !budgeted.has(t.category_id)) continue;
+    if (t.kind !== 'expense' || !t.category_id || !budgeted.has(t.category_id) || isLoanTx(t)) continue;
     if (dateOf(t) < today) before += t.amount; else if (dateOf(t) === today) spentToday += t.amount;
   }
   const days = daysLeftInMonth(today);

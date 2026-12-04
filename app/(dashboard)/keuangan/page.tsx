@@ -149,7 +149,7 @@ async function Transaksi({ ym, today, accounts, categories, jenis }: { ym: strin
                 <div className="card rows overflow-hidden">
                   {list.map((t) => {
                     const c = t.category_id ? cat.get(t.category_id) : null;
-                    const title = t.kind === 'transfer' ? `${acc.get(t.account_id)} → ${acc.get(t.to_account_id ?? '')}` : c?.name ?? 'Tanpa kategori';
+                    const title = t.kind === 'transfer' ? `${acc.get(t.account_id)} → ${acc.get(t.to_account_id ?? '')}` : t.debt_id ? (t.kind === 'expense' ? 'Pinjam-meminjam · keluar' : 'Pinjam-meminjam · masuk') : c?.name ?? 'Tanpa kategori';
                     const sign = t.kind === 'expense' ? '−' : t.kind === 'income' ? '+' : '';
                     return (
                       <Link key={t.id} href={`/keuangan/transaksi/${t.id}`} className="flex min-h-[56px] items-center gap-3 px-4 py-2.5 hover:bg-bg">

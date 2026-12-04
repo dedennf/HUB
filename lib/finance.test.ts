@@ -73,3 +73,16 @@ describe('aman dibelanjakan hari ini', async () => {
     expect(safeToSpend([cat('makan', 100)], [t(500, 'makan', '2026-11-01')], '2026-11-15', dateOf)!.perDay).toBe(0);
   });
 });
+
+describe('pinjam-meminjam tidak dihitung (D-74)', async () => {
+  const { cashflow, budgetLines, safeToSpend } = await import('./finance');
+  const cat = { id: 'makan', slug: null, name: 'Makan', kind: 'expense' as const, icon: null, color: null, monthly_budget: 1_000_000, keywords: [], subcategories: [], sort_order: 0, is_hidden: false };
+  const t = (kind: 'expense' | 'income', amount: number, debt_id: string | null = null, category_id: string | null = 'makan') =>
+    ({ kind, amount, account_id: 'a', to_account_id: null, category_id, occurred_at: '2026-12-01T05:00:00Z', debt_id });
+  const txs = [t('expense', 50_000), t('expense', 325_900, 'd1', null), t('income', 325_900, 'd1', null), t('income', 100_000, null, null)];
+  it('arus kas, budget, dan batas belanja mengabaikan transaksi bertaut utang atau piutang', () => {
+    expect(cashflow(txs)).toEqual({ income: 100_000, expense: 50_000, net: 50_000 });
+    expect(budgetLines([cat], [...txs, t('expense', 999, 'd2')], 10)[0].spent).toBe(50_000);
+    expect(safeToSpend([cat], [...txs, t('expense', 999, 'd2')], '2026-12-02', (x) => x.occurred_at.slice(0, 10))!.remaining).toBe(950_000);
+  });
+});

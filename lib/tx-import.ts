@@ -4,23 +4,33 @@ import { matchName, normalize, type Named } from '@/lib/agent/resolve';
 import { parseRupiah } from '@/lib/money';
 import { isHhmm } from '@/lib/time';
 
-export const IMPORT_COLUMNS = ['Tanggal', 'Jam', 'Jenis', 'Nominal', 'Akun', 'Akun tujuan', 'Kategori', 'Catatan'] as const;
+export const IMPORT_COLUMNS = ['Tanggal', 'Jam', 'Jenis', 'Nominal', 'Akun', 'Akun tujuan', 'Kategori', 'Catatan', 'Orang'] as const;
 export const MAX_IMPORT_ROWS = 500;
 
-export type Kind = 'expense' | 'income' | 'transfer';
+export type Kind = 'expense' | 'income' | 'transfer' | 'lend' | 'borrow' | 'collect' | 'repay';
+/** Jenis pinjam-meminjam (D-74): menggeser saldo tetapi bukan pengeluaran atau pemasukan. */
+export const LOAN_KINDS: Kind[] = ['lend', 'borrow', 'collect', 'repay'];
+export const isLoan = (k: Kind | null) => !!k && LOAN_KINDS.includes(k);
 export type ImportLookups = {
   accounts: (Named & { type?: string })[];
   categories: (Named & { kind: 'expense' | 'income' })[];
+  /** Utang dan piutang yang belum lunas, untuk mencocokkan baris pengembalian. */
+  debts?: { direction: 'receivable' | 'payable'; person: string; remaining: number }[];
 };
 export type ParsedRow = {
   line: number;
   date: string | null; time: string; kind: Kind | null; amount: number | null;
-  account_id: string | null; to_account_id: string | null; category_id: string | null; note: string | null;
+  account_id: string | null; to_account_id: string | null; category_id: string | null; note: string | null; person: string | null;
   labels: { account?: string; to_account?: string; category?: string };
   errors: string[]; warnings: string[];
 };
 
 const KIND_WORDS: Record<string, Kind> = {
+  // pinjam-meminjam dicek dulu karena frasa lengkapnya ("bayar utang") mengandung kata jenis biasa ("bayar")
+  pinjamkan: 'lend', meminjamkan: 'lend', 'kasih pinjam': 'lend', 'beri pinjaman': 'lend', piutang: 'lend', 'pinjamkan uang': 'lend',
+  pinjam: 'borrow', meminjam: 'borrow', utang: 'borrow', hutang: 'borrow', 'pinjam uang': 'borrow',
+  pengembalian: 'collect', 'pengembalian piutang': 'collect', 'terima pengembalian': 'collect', 'terima piutang': 'collect', dikembalikan: 'collect', 'piutang kembali': 'collect',
+  'bayar utang': 'repay', 'bayar hutang': 'repay', 'cicil utang': 'repay', 'cicil hutang': 'repay', 'kembalikan pinjaman': 'repay', 'lunasi utang': 'repay',
   pengeluaran: 'expense', keluar: 'expense', expense: 'expense', belanja: 'expense', bayar: 'expense', out: 'expense',
   pemasukan: 'income', masuk: 'income', income: 'income', terima: 'income', in: 'income',
   transfer: 'transfer', pindah: 'transfer', tf: 'transfer',
@@ -105,6 +115,7 @@ export function headerIndex(header: unknown[]): Record<(typeof IMPORT_COLUMNS)[n
     Nominal: find('nominal', 'jumlah', 'amount', 'nilai'), Akun: find('akun', 'akun asal', 'dari', 'account', 'sumber'),
     'Akun tujuan': find('akun tujuan', 'tujuan', 'ke', 'to account'), Kategori: find('kategori', 'category'),
     Catatan: find('catatan', 'keterangan', 'note', 'deskripsi', 'merchant'),
+    Orang: find('orang', 'nama orang', 'peminjam', 'person', 'nama'),
   };
   return idx.Tanggal < 0 || idx.Nominal < 0 || idx.Akun < 0 ? null : idx;
 }
@@ -146,7 +157,7 @@ export function parseImport(header: unknown[], rows: unknown[][], lk: ImportLook
 
     const rawKind = text(get('Jenis'));
     const kind = rawKind ? parseKind(rawKind) : 'expense';
-    if (!kind) errors.push(`jenis "${rawKind}" tidak dikenal (Pengeluaran, Pemasukan, atau Transfer)`);
+    if (!kind) errors.push(`jenis "${rawKind}" tidak dikenal (Pengeluaran, Pemasukan, Transfer, Pinjamkan, Pengembalian, Pinjam, atau Bayar utang)`);
     const amount = parseAmount(get('Nominal'));
     if (!amount) errors.push(`nominal "${text(get('Nominal'))}" tidak terbaca`);
 
@@ -162,6 +173,8 @@ export function parseImport(header: unknown[], rows: unknown[][], lk: ImportLook
       else to = resolve(toQ, lk.accounts, 'akun tujuan', errors);
       if (to && acc && to.id === acc.id) errors.push('akun tujuan sama dengan akun asal');
       if (to) labels.to_account = to.label;
+    } else if (isLoan(kind)) {
+      if (text(get('Kategori'))) warnings.push('kategori diabaikan: pinjaman tidak dihitung sebagai pengeluaran atau pemasukan');
     } else if (kind) {
       const catQ = text(get('Kategori'));
       if (catQ) {
@@ -170,8 +183,11 @@ export function parseImport(header: unknown[], rows: unknown[][], lk: ImportLook
       }
     }
 
+    const person = isLoan(kind) ? text(get('Orang')).slice(0, 80) || null : null;
+    if (isLoan(kind) && !person) errors.push('pinjaman butuh nama orang di kolom Orang');
+
     if (kind && amount && acc && date) {
-      const k = key(kind, amount, acc.id, date);
+      const k = key(TX_KIND[kind], amount, acc.id, date);
       if (exist.get(k)) warnings.push('mungkin sudah tercatat (tanggal, akun, dan nominal sama)');
       if (seen.has(k)) warnings.push(`sama dengan baris ${seen.get(k)} di file ini`);
       else seen.set(k, line);
@@ -179,11 +195,34 @@ export function parseImport(header: unknown[], rows: unknown[][], lk: ImportLook
     const note = text(get('Catatan')).slice(0, 500) || null;
     return {
       line, date, time: time ?? '12:00', kind, amount, account_id: acc?.id ?? null, to_account_id: to?.id ?? null,
-      category_id: cat?.id ?? null, note, labels, errors, warnings,
+      category_id: cat?.id ?? null, note, person, labels, errors, warnings,
     };
   });
+
+  // Cocokkan pengembalian dengan utang atau piutang terbuka, dengan aturan yang sama seperti fungsi database
+  // import_transactions: urut tanggal dan jam, nama orang sama (abaikan huruf besar), sisa cukup, yang terlama dulu.
+  const open = new Map<string, number[]>();
+  const pkey = (dir: string, person: string) => `${dir}|${person.trim().toLowerCase()}`;
+  for (const d of lk.debts ?? []) if (d.remaining > 0) open.set(pkey(d.direction, d.person), [...(open.get(pkey(d.direction, d.person)) ?? []), d.remaining]);
+  const ordered = [...out].sort((a, b) => `${a.date}${a.time}`.localeCompare(`${b.date}${b.time}`) || a.line - b.line);
+  for (const r of ordered) {
+    if (r.errors.length || !isLoan(r.kind) || !r.person || !r.amount) continue;
+    const dir = r.kind === 'lend' || r.kind === 'collect' ? 'receivable' : 'payable';
+    const list = open.get(pkey(dir, r.person)) ?? [];
+    if (r.kind === 'lend' || r.kind === 'borrow') { open.set(pkey(dir, r.person), [...list, r.amount]); continue; }
+    const i = list.findIndex((rem) => rem >= r.amount!);
+    if (i < 0) {
+      const what = dir === 'receivable' ? 'piutang' : 'utang';
+      r.errors.push(`tidak ada ${what} atas nama ${r.person} dengan sisa minimal ${r.amount.toLocaleString('id-ID')}. Catat dulu ${dir === 'receivable' ? 'baris Pinjamkan' : 'baris Pinjam'}, atau tambahkan ${what}nya di Uang, Rencana`);
+    } else list[i] -= r.amount;
+  }
   return { rows: out };
 }
+
+/** Jenis transaksi yang benar-benar tersimpan untuk tiap jenis baris impor. */
+export const TX_KIND: Record<Kind, 'expense' | 'income' | 'transfer'> = {
+  expense: 'expense', income: 'income', transfer: 'transfer', lend: 'expense', borrow: 'income', collect: 'income', repay: 'expense',
+};
 
 /** Pemisah CSV: titik koma (Excel berbahasa Indonesia) atau koma. Mendukung tanda kutip. */
 export function parseCsv(textIn: string): unknown[][] {

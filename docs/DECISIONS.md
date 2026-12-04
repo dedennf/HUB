@@ -811,3 +811,29 @@ Untuk transaksi yang terlewat beberapa hari, halaman **Uang › Transaksi › Im
 Pengguna sendiri yang memilih baris dan menekan Simpan setelah melihat pratinjau, jadi aturan konfirmasi SPEC 6.3 terpenuhi tanpa kartu Ra. Migrasi 0023 menambah tabel `import_batches` (RLS pemilik) dan kolom `transactions.import_batch_id`. Dependensi `uuid` milik exceljs dipaksa ke ^11.1.1 lewat `overrides` karena versi lamanya punya advisory GHSA-w5hq-g745-h8pq. `npm audit` kini bersih.
 
 **Pembaruan D-73.** Kolom Jam juga menerima jam bulat: angka `14`, teks `"9"`, atau `"14 WIB"` dibaca sebagai 14:00 dan 09:00. Sebelumnya hanya `14:00` atau `14.00` yang terbaca, sehingga template yang diisi pemilik dengan angka 12 sampai 14 akan ditolak seluruhnya.
+
+## D-74 · Pinjam-meminjam menggeser saldo, bukan pengeluaran atau pemasukan
+**Status: Diputuskan**
+
+Kasus pemilik: meminjamkan Rp325.900 (dicatat sebagai pengeluaran Riset), lalu uangnya dikembalikan (dicatat sebagai pemasukan). Saldo akhirnya benar, tetapi laporan pengeluaran dan pemasukan sama-sama membengkak. Fitur Piutang lama juga tidak mengurangi saldo saat uang dipinjamkan, padahal tombol "Terima" menambah saldo sebagai pemasukan.
+
+Model baru (migrasi 0024):
+- `transactions.debt_id`: transaksi yang tertaut ke utang atau piutang tetap menggeser saldo akun lewat pemicu saldo yang sudah ada.
+  - Arah transaksi: meminjamkan = keluar, terima pengembalian = masuk, meminjam = masuk, bayar utang = keluar.
+  - Tidak dihitung di tempat-tempat berikut, dengan saringan `debt_id is null` atau `isLoanTx`:
+    - arus kas
+    - budget dan batas aman belanja
+    - rekap mingguan
+    - peringatan budget
+    - konteks dan tool ringkasan belanja Ra
+    - jawaban cadangan Ra
+  - Peringatan anomali sudah melewati transaksi tanpa kategori.
+- Kekayaan bersih tetap konsisten: saldo akun berkurang dan sisa piutang bertambah dengan nilai yang sama.
+- **Form utang/piutang** punya pilihan "Uangnya lewat akun". Bila diisi, pokok pinjaman dicatat sekali sebagai transaksi tertaut, dan tidak dicatat ulang saat form disimpan lagi. Tombol Terima atau Bayar juga menautkan transaksinya.
+- **Impor Excel** mendapat jenis Pinjamkan, Pengembalian, Pinjam, dan Bayar utang, plus kolom Orang. Kategori diabaikan untuk baris pinjaman.
+  - Pratinjau mencocokkan pengembalian dengan utang atau piutang terbuka (nama sama tanpa membedakan huruf besar, sisa cukup, yang terlama dulu), termasuk pinjaman yang dicatat di baris lebih awal pada file yang sama.
+  - Penyimpanan memakai fungsi database `import_transactions`, sehingga transaksi biasa, utang/piutang baru, dan pelunasan tersimpan dalam satu transaksi database: semua atau tidak sama sekali. Baris diurutkan menurut tanggal dan jam.
+  - `undo_import` mengembalikan `paid_amount` utang/piutang lama yang dilunasi impor itu, menghapus transaksinya, lalu menghapus utang/piutang yang dibuat impor itu.
+- Di daftar transaksi, transaksi pinjaman berjudul "Pinjam-meminjam · keluar/masuk".
+
+Menghapus catatan utang/piutang tidak menghapus transaksinya. Transaksi itu jadi transaksi biasa dan terhitung lagi, dan catatan hapus di form menjelaskan hal ini. Pilihan ini diambil supaya penghapusan data uang tetap eksplisit.

@@ -120,7 +120,7 @@ export async function loadContextData(db: SupabaseClient, now: Date, today: stri
     db.from('semesters').select('id').eq('is_active', true).maybeSingle().then((r) => r.data),
     q(db.from('courses').select('id,name,alias,code,semester_id')),
     q(db.from('research_projects').select('id,title,status')),
-    q(db.from('transactions').select('category_id,amount').eq('kind', 'expense').gte('occurred_at', zonedToIso(monthStart))),
+    q(db.from('transactions').select('category_id,amount').eq('kind', 'expense').is('debt_id', null).gte('occurred_at', zonedToIso(monthStart))),
     q(db.from('bills').select('name,amount,next_due_date').eq('is_active', true).lte('next_due_date', addDays(today, 7)).order('next_due_date')),
     q(db.from('tasks').select('title,due_at,course_id,kind').neq('status', 'done').not('due_at', 'is', null).lt('due_at', zonedToIso(addDays(today, 15))).order('due_at')),
     q(db.from('research_targets').select('title,progress,last_touched_at,due_date')),
