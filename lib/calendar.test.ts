@@ -42,3 +42,30 @@ describe('buildCalendarItems', () => {
     expect(types('2026-11-30')).not.toContain('acara'); // lewat recurrence_until
   });
 });
+
+describe('filter kelompok Agenda (D-75)', async () => {
+  const { filterCalendar, hiddenTypes, readHiddenGroups, CALENDAR_GROUPS } = await import('./calendar');
+  const item = (type: import('./calendar').CalendarItemType, date: string) => ({ type, title: type, date, ref_table: 'x', ref_id: type + date, color: '#000' });
+  const map = new Map([
+    ['2026-12-04', [item('kelas', '2026-12-04'), item('tugas', '2026-12-04'), item('acara', '2026-12-04')]],
+    ['2026-12-05', [item('tagihan', '2026-12-05')]],
+  ]);
+  it('pengaturan dibersihkan dari nilai asing dan dobel', () => {
+    expect(readHiddenGroups(['tugas', 'tugas', 'asal', 3])).toEqual(['tugas']);
+    expect(readHiddenGroups(null)).toEqual([]);
+  });
+  it('kelompok tugas menyembunyikan tenggat, ujian, dan slot kerjakan', () => {
+    expect([...hiddenTypes(['tugas'])].sort()).toEqual(['kerjakan', 'tugas', 'ujian']);
+  });
+  it('item tersembunyi dibuang, hari kosong ikut hilang, tanpa filter tidak berubah', () => {
+    const out = filterCalendar(map, hiddenTypes(['tugas', 'tagihan']));
+    expect(out.get('2026-12-04')!.map((i) => i.type)).toEqual(['kelas', 'acara']);
+    expect(out.has('2026-12-05')).toBe(false);
+    expect(filterCalendar(map, new Set())).toBe(map);
+  });
+  it('setiap jenis item masuk tepat satu kelompok', () => {
+    const all = CALENDAR_GROUPS.flatMap((g) => [...g.types]);
+    expect(new Set(all).size).toBe(all.length);
+    expect(all.length).toBe(9);
+  });
+});

@@ -837,3 +837,23 @@ Model baru (migrasi 0024):
 - Di daftar transaksi, transaksi pinjaman berjudul "Pinjam-meminjam · keluar/masuk".
 
 Menghapus catatan utang/piutang tidak menghapus transaksinya. Transaksi itu jadi transaksi biasa dan terhitung lagi, dan catatan hapus di form menjelaskan hal ini. Pilihan ini diambil supaya penghapusan data uang tetap eksplisit.
+
+## D-75 · Filter kelompok di Agenda
+**Status: Diputuskan**
+
+Agenda punya deretan chip **Kuliah, Tugas & ujian, Riset, Acara, Tagihan, Libur** untuk memilih apa yang ditampilkan. Ketuk satu chip untuk menyembunyikan atau menampilkan kelompoknya. Chip yang disembunyikan bergaris putus-putus dan tercoret. Ada juga tombol "Tampilkan semua". Tombol memakai `aria-pressed`.
+
+Kelompok dipetakan dari jenis item kalender yang sudah ada:
+
+| Kelompok | Jenis item |
+|---|---|
+| Kuliah | kelas |
+| Tugas & ujian | tugas, ujian, kerjakan |
+| Riset | riset, bimbingan |
+| Acara | acara |
+| Tagihan | tagihan, biaya sejati |
+| Libur | libur |
+
+Acara (tabel `events`) belum punya kolom kategori sendiri, jadi filter belum bisa memilah antar-acara.
+
+Pilihan disimpan di `settings.calendar_hidden` (array kunci kelompok, nilai asing dibuang), jadi sama di semua perangkat. Filter berlaku untuk tampilan Agenda, Minggu, Bulan, kartu Hari ini, dan 14 hari ke depan. Bila Tugas disembunyikan, bagian Tugas dan titik tenggat di deretan minggu ikut hilang. Bila Riset disembunyikan, kartu progres riset ikut hilang. Beranda dan briefing tidak terpengaruh.

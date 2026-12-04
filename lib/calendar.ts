@@ -125,3 +125,35 @@ export function buildCalendarItems(src: CalendarSources, from: string, to: strin
   for (const list of out.values()) list.sort((a, b) => (a.time ?? '99').localeCompare(b.time ?? '99'));
   return out;
 }
+
+/** Kelompok yang bisa ditampilkan atau disembunyikan di Agenda (D-75). */
+export const CALENDAR_GROUPS = [
+  { key: 'kuliah', label: 'Kuliah', types: ['kelas'] },
+  { key: 'tugas', label: 'Tugas & ujian', types: ['tugas', 'ujian', 'kerjakan'] },
+  { key: 'riset', label: 'Riset', types: ['riset', 'bimbingan'] },
+  { key: 'acara', label: 'Acara', types: ['acara'] },
+  { key: 'tagihan', label: 'Tagihan', types: ['tagihan'] },
+  { key: 'libur', label: 'Libur', types: ['libur'] },
+] as const satisfies readonly { key: string; label: string; types: readonly CalendarItemType[] }[];
+export type CalendarGroup = (typeof CALENDAR_GROUPS)[number]['key'];
+
+/** Nilai pengaturan calendar_hidden: daftar kunci kelompok yang disembunyikan. Nilai asing dibuang. */
+export function readHiddenGroups(v: unknown): CalendarGroup[] {
+  const keys = new Set<string>(CALENDAR_GROUPS.map((g) => g.key));
+  return Array.isArray(v) ? [...new Set(v.filter((x): x is CalendarGroup => typeof x === 'string' && keys.has(x)))] : [];
+}
+
+export function hiddenTypes(groups: CalendarGroup[]): Set<CalendarItemType> {
+  return new Set(CALENDAR_GROUPS.filter((g) => groups.includes(g.key)).flatMap((g) => g.types));
+}
+
+/** Buang item yang jenisnya disembunyikan. Hari yang jadi kosong ikut dibuang. */
+export function filterCalendar(items: Map<string, CalendarItem[]>, hidden: Set<CalendarItemType>): Map<string, CalendarItem[]> {
+  if (!hidden.size) return items;
+  const out = new Map<string, CalendarItem[]>();
+  for (const [d, list] of items) {
+    const kept = list.filter((i) => !hidden.has(i.type));
+    if (kept.length) out.set(d, kept);
+  }
+  return out;
+}
