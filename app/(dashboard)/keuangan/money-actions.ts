@@ -54,7 +54,7 @@ export async function payDebt(debtId: string, _prev: ActionState, fd: FormData):
     const tx = await db.from('transactions').insert({
       kind: debt.direction === 'payable' ? 'expense' : 'income', amount: v.data.amount, account_id: v.data.account_id,
       note: debt.direction === 'payable' ? `Bayar utang ke ${debt.person}` : `Terima piutang dari ${debt.person}`,
-      occurred_at: zonedToIso(v.data.date, '12:00'), source: 'manual',
+      occurred_at: zonedToIso(v.data.date, '12:00'), source: 'manual', debt_id: debt.id,
     });
     if (tx.error) return { ok: false, message: 'Gagal mencatat transaksi.' };
   }

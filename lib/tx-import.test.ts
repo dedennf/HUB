@@ -25,6 +25,10 @@ describe('nilai sel', () => {
     expect(parseTime('7.30')).toBe('07:30');
     expect(parseTime(0.5)).toBe('12:00');
     expect(parseTime('25:00')).toBeNull();
+    expect(parseTime(14)).toBe('14:00');
+    expect(parseTime('9')).toBe('09:00');
+    expect(parseTime('14 WIB')).toBe('14:00');
+    expect(parseTime(24)).toBeNull();
     expect(parseKind('Pengeluaran')).toBe('expense');
     expect(parseKind('masuk')).toBe('income');
     expect(parseKind('TF')).toBe('transfer');
@@ -88,5 +92,47 @@ describe('CSV', () => {
   it('titik koma ala Excel Indonesia, kutip, dan BOM', () => {
     expect(parseCsv('﻿Tanggal;Nominal;Catatan\r\n1/12;25.000;"makan; minum"\r\n')).toEqual([['Tanggal', 'Nominal', 'Catatan'], ['1/12', '25.000', 'makan; minum']]);
     expect(parseCsv('a,b\n"x ""y""",2')).toEqual([['a', 'b'], ['x "y"', '2']]);
+  });
+});
+
+describe('pinjam-meminjam (D-74)', () => {
+  const H2 = [...IMPORT_COLUMNS];
+  it('jenis pinjaman dikenali dari frasa lengkap', () => {
+    expect(parseKind('Pinjamkan')).toBe('lend');
+    expect(parseKind('Pengembalian')).toBe('collect');
+    expect(parseKind('Terima piutang')).toBe('collect');
+    expect(parseKind('Pinjam')).toBe('borrow');
+    expect(parseKind('Bayar utang')).toBe('repay');
+    expect(parseKind('bayar')).toBe('expense');
+  });
+  it('pinjamkan lalu dikembalikan di file yang sama: keduanya sah, kategori diabaikan', () => {
+    const r = parseImport(H2, [
+      ['02/12/2026', '', 'Pengembalian', 325900, 'BCA', '', '', 'Reimburs', 'Rizky'],
+      ['01/12/2026', '', 'Pinjamkan', 325900, 'BCA', '', 'Riset & lapangan', 'Nalangin lab', 'Rizky'],
+    ], lk, TODAY).rows;
+    expect(r.map((x) => x.errors)).toEqual([[], []]);
+    expect(r[1]).toMatchObject({ kind: 'lend', person: 'Rizky', category_id: null });
+    expect(r[1].warnings.join()).toContain('kategori diabaikan');
+  });
+  it('pengembalian tanpa piutang terbuka ditolak, dengan piutang lama diterima', () => {
+    const row = ['02/12/2026', '', 'Pengembalian', 50000, 'BCA', '', '', '', 'rizky '];
+    expect(parseImport(H2, [row], lk, TODAY).rows[0].errors.join()).toContain('tidak ada piutang atas nama rizky');
+    const ok = parseImport(H2, [row], { ...lk, debts: [{ direction: 'receivable', person: 'Rizky', remaining: 80000 }] }, TODAY).rows[0];
+    expect(ok.errors).toEqual([]);
+  });
+  it('pelunasan melebihi sisa ditolak, utang dibedakan dari piutang', () => {
+    const r = parseImport(H2, [
+      ['01/12/2026', '', 'Pinjam', 100000, 'BCA', '', '', '', 'Budi'],
+      ['02/12/2026', '', 'Bayar utang', 60000, 'BCA', '', '', '', 'Budi'],
+      ['03/12/2026', '', 'Bayar utang', 60000, 'BCA', '', '', '', 'Budi'],
+      ['03/12/2026', '', 'Pengembalian', 10000, 'BCA', '', '', '', 'Budi'],
+    ], lk, TODAY).rows;
+    expect(r[0].errors).toEqual([]);
+    expect(r[1].errors).toEqual([]);
+    expect(r[2].errors.join()).toContain('tidak ada utang atas nama Budi');
+    expect(r[3].errors.join()).toContain('tidak ada piutang');
+  });
+  it('nama orang wajib untuk pinjaman', () => {
+    expect(parseImport(H2, [['01/12/2026', '', 'Pinjamkan', 1000, 'BCA']], lk, TODAY).rows[0].errors.join()).toContain('butuh nama orang');
   });
 });

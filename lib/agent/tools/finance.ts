@@ -133,7 +133,7 @@ export const spendingSummary: ReadTool<typeof summaryParams> = {
     if (a.period === 'week') { const wd = new Date(`${ctx.today}T12:00:00Z`).getUTCDay() || 7; from = addDays(ctx.today, 1 - wd); to = ctx.today; }
     if (a.period === 'custom' && (!a.from || !a.to)) return fail('Periode custom butuh from dan to.');
     const [{ data }, acc, { data: cats }] = await Promise.all([
-      ctx.db.from('transactions').select('kind,amount,account_id,category_id,occurred_at').neq('kind', 'transfer').gte('occurred_at', zonedToIso(from)).lt('occurred_at', zonedToIso(addDays(to, 1))),
+      ctx.db.from('transactions').select('kind,amount,account_id,category_id,occurred_at').neq('kind', 'transfer').is('debt_id', null).gte('occurred_at', zonedToIso(from)).lt('occurred_at', zonedToIso(addDays(to, 1))),
       accountNames(ctx), ctx.db.from('categories').select('id,name,monthly_budget'),
     ]);
     const catMap = new Map((cats ?? []).map((c) => [c.id as string, c]));

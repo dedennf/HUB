@@ -11,7 +11,12 @@ const KIND: Record<string, { label: string; cls: string }> = {
   expense: { label: 'Keluar', cls: 'bg-danger-bg text-danger-fg' },
   income: { label: 'Masuk', cls: 'bg-accent-soft text-accent-strong' },
   transfer: { label: 'Transfer', cls: 'bg-bg text-fg' },
+  lend: { label: 'Pinjamkan', cls: 'bg-warn-bg text-warn-fg' },
+  collect: { label: 'Pengembalian', cls: 'bg-warn-bg text-warn-fg' },
+  borrow: { label: 'Pinjam', cls: 'bg-warn-bg text-warn-fg' },
+  repay: { label: 'Bayar utang', cls: 'bg-warn-bg text-warn-fg' },
 };
+const LOAN_WHO: Record<string, string> = { lend: 'Piutang ke', collect: 'Piutang dari', borrow: 'Utang ke', repay: 'Utang ke' };
 const dmy = (d: string | null) => (d ? `${d.slice(8, 10)}/${d.slice(5, 7)}/${d.slice(0, 4)}` : '?');
 
 /** D-73: unduh template, unggah, pratinjau, lalu simpan baris yang dicentang sekaligus. */
@@ -39,6 +44,7 @@ export function ImportFlow() {
   const totals = useMemo(() => ({
     expense: chosen.filter((r) => r.kind === 'expense').reduce((n, r) => n + (r.amount ?? 0), 0),
     income: chosen.filter((r) => r.kind === 'income').reduce((n, r) => n + (r.amount ?? 0), 0),
+    loans: chosen.filter((r) => r.kind && LOAN_WHO[r.kind]).length,
   }), [chosen]);
   const bad = preview?.rows.filter((r) => r.errors.length).length ?? 0;
 
@@ -46,7 +52,7 @@ export function ImportFlow() {
     if (!preview || !chosen.length) return;
     const r = await commitImport({
       fileName: preview.fileName,
-      rows: chosen.map(({ date, time, kind, amount, account_id, to_account_id, category_id, note }) => ({ date, time, kind, amount, account_id, to_account_id, category_id, note })),
+      rows: chosen.map(({ line, date, time, kind, amount, account_id, to_account_id, category_id, note, person }) => ({ line, date, time, kind, amount, account_id, to_account_id, category_id, note, person })),
     });
     if (!r.ok) { setMsg({ ok: false, text: r.message }); return; }
     setMsg({ ok: true, text: `${r.count} transaksi tersimpan. Saldo akun sudah diperbarui. Kalau ada yang keliru, batalkan dari Riwayat impor di bawah.` });
@@ -89,7 +95,7 @@ export function ImportFlow() {
               {preview.rows.length} baris dibaca dari <span className="font-semibold">{preview.fileName}</span>.
               {bad ? <span className="text-danger-fg"> {bad} baris bermasalah dan tidak akan disimpan.</span> : null}
             </p>
-            <p className="text-[13px] text-muted">Dipilih {chosen.length} · keluar {formatRp(totals.expense)} · masuk {formatRp(totals.income)}. Tidak ada yang tersimpan sebelum kamu menekan Simpan.</p>
+            <p className="text-[13px] text-muted">Dipilih {chosen.length} · keluar {formatRp(totals.expense)} · masuk {formatRp(totals.income)}{totals.loans ? ` · ${totals.loans} baris pinjam-meminjam (menggeser saldo, tidak dihitung sebagai pengeluaran atau pemasukan)` : ''}. Tidak ada yang tersimpan sebelum kamu menekan Simpan.</p>
           </div>
           <ul className="card rows overflow-hidden">
             {preview.rows.map((r) => {
@@ -107,6 +113,7 @@ export function ImportFlow() {
                     </span>
                     <span className="block truncate text-[14px] font-semibold">
                       {r.labels.account ?? '?'}{r.kind === 'transfer' ? ` → ${r.labels.to_account ?? '?'}` : ''}{r.labels.category ? ` · ${r.labels.category}` : ''}
+                      {r.kind && LOAN_WHO[r.kind] ? ` · ${LOAN_WHO[r.kind]} ${r.person ?? '?'}` : ''}
                     </span>
                     {r.note && <span className="block truncate text-[12px] text-muted">{r.note}</span>}
                     {r.errors.map((e) => <span key={e} className="block text-[12px] text-danger-fg">Tidak bisa disimpan: {e}</span>)}

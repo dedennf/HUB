@@ -38,7 +38,7 @@ export async function answer(db: Db, q: Question, ctx: ParseContext, today: stri
     return [...(q.accountIds.length ? [] : [`Uang siap pakai: ${formatRp(ready)}`]), ...list.map((a) => `${a.name}: ${formatRp(a.balance)}`)];
   }
   if (q.topic === 'spending' || q.topic === 'income') {
-    let query = db.from('transactions').select('amount').eq('kind', q.topic === 'income' ? 'income' : 'expense')
+    let query = db.from('transactions').select('amount').eq('kind', q.topic === 'income' ? 'income' : 'expense').is('debt_id', null)
       .gte('occurred_at', zonedToIso(q.period.from)).lt('occurred_at', zonedToIso(addDays(q.period.to, 1)));
     if (q.categoryId) query = query.eq('category_id', q.categoryId);
     const { data } = await query;

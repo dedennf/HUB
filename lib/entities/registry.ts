@@ -1,7 +1,7 @@
 // Daftar entitas untuk formulir generik /catat/[jenis] (Fase 1c, D-31).
 // Satu entri = satu tabel: field (untuk UI, harus bisa diserialisasi), skema Zod, dan pemetaan baris.
 import { z } from 'zod';
-import { zonedParts, zonedToIso } from '../time';
+import { todayIso, zonedParts, zonedToIso } from '../time';
 import { f } from './fields';
 
 export type FieldType = 'text' | 'textarea' | 'money' | 'number' | 'range' | 'date' | 'time' | 'select' | 'checkbox' | 'tags' | 'url' | 'multiselect';
@@ -396,6 +396,8 @@ const debt: EntityDef = {
     { name: 'person', label: 'Nama orang', type: 'text', required: true },
     { name: 'amount', label: 'Jumlah', type: 'money', required: true, half: true },
     { name: 'paid_amount', label: 'Sudah dibayar', type: 'money', half: true },
+    { name: 'account_id', label: 'Uangnya lewat akun', type: 'select', source: 'accounts', emptyLabel: 'Tidak mengubah saldo', half: true,
+      hint: 'Saldo akun ikut berubah saat pinjaman terjadi, tapi tidak dihitung sebagai pengeluaran atau pemasukan.' },
     { name: 'occurred_on', label: 'Tanggal pinjam', type: 'date', half: true },
     { name: 'due_on', label: 'Jatuh tempo', type: 'date', half: true },
     { name: 'note', label: 'Catatan', type: 'textarea' },
@@ -403,9 +405,24 @@ const debt: EntityDef = {
   defaults: { direction: 'receivable', paid_amount: 0 },
   schema: z.object({
     direction: f.choice(values(DEBT_DIR)), person: f.text('Nama', 80), amount: f.money('Jumlah'), paid_amount: f.money('Sudah dibayar'),
-    occurred_on: f.optDate(), due_on: f.optDate(), note: f.optText(1000),
+    occurred_on: f.optDate(), due_on: f.optDate(), note: f.optText(1000), account_id: f.optUuid(),
   }).superRefine((v, ctx) => { if (v.paid_amount > v.amount) ctx.addIssue({ code: 'custom', path: ['paid_amount'], message: 'Tidak boleh melebihi jumlah.' }); }),
-  toRow: (v) => v,
+  // account_id bukan kolom debts: dipakai afterSave untuk mencatat uang keluar atau masuk (D-74)
+  toRow: (v) => Object.fromEntries(Object.entries(v).filter(([k]) => k !== 'account_id')),
+  afterSave: async (db, id, v) => {
+    if (!v.account_id) return;
+    const principal = v.direction === 'receivable' ? 'expense' : 'income';
+    // pokok pinjaman hanya dicatat sekali, walau form disimpan ulang
+    const { data: exists } = await db.from('transactions').select('id').eq('debt_id', id).eq('kind', principal).limit(1);
+    if (exists?.length) return;
+    const { error } = await db.from('transactions').insert({
+      kind: principal, amount: v.amount, account_id: v.account_id, debt_id: id, source: 'manual',
+      note: v.direction === 'receivable' ? `Pinjamkan ke ${v.person}` : `Pinjam dari ${v.person}`,
+      occurred_at: zonedToIso(String(v.occurred_on ?? todayIso()), '12:00'),
+    });
+    if (error) throw new Error(`Utang atau piutang tersimpan, tetapi transaksinya gagal dicatat: ${error.message}`);
+  },
+  deleteNote: 'Transaksi pinjaman yang tertaut tidak ikut terhapus dan akan terhitung sebagai pengeluaran atau pemasukan biasa. Hapus transaksinya dulu bila perlu.',
   fromRow: (r) => pick(r, ['direction', 'person', 'amount', 'paid_amount', 'occurred_on', 'due_on', 'note']),
 };
 

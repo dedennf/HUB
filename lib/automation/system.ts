@@ -68,7 +68,7 @@ async function recap(env: TickEnv): Promise<RunOutput> {
   const { db, today } = env;
   const from = zonedToIso(today), to = zonedToIso(addDays(today, 1));
   const [spent, done, tomorrowTasks, tomorrowClasses] = await Promise.all([
-    db.from('transactions').select('amount').eq('kind', 'expense').gte('occurred_at', from).lt('occurred_at', to).then((r) => r.data ?? []),
+    db.from('transactions').select('amount').eq('kind', 'expense').is('debt_id', null).gte('occurred_at', from).lt('occurred_at', to).then((r) => r.data ?? []),
     db.from('tasks').select('title').eq('status', 'done').gte('completed_at', from).lt('completed_at', to).then((r) => r.data ?? []),
     openTasks(env.db, zonedToIso(addDays(today, 1), '23:59')),
     classesOn(env, addDays(today, 1)),
@@ -166,7 +166,7 @@ async function budget(env: TickEnv, payload?: { id?: string }): Promise<RunOutpu
   const { data: cat } = await env.db.from('categories').select('name,monthly_budget').eq('id', tx.category_id).maybeSingle();
   if (!cat?.monthly_budget) return ok('Kategori tanpa budget', 0, { skipped: true });
   const month = env.today.slice(0, 7);
-  const { data: rows } = await env.db.from('transactions').select('amount').eq('kind', 'expense').eq('category_id', tx.category_id).gte('occurred_at', zonedToIso(`${month}-01`));
+  const { data: rows } = await env.db.from('transactions').select('amount').eq('kind', 'expense').is('debt_id', null).eq('category_id', tx.category_id).gte('occurred_at', zonedToIso(`${month}-01`));
   const spent = (rows ?? []).reduce((n, r) => n + r.amount, 0);
   const pct = Math.floor((spent / cat.monthly_budget) * 100);
   const level = pct >= 100 ? 100 : pct >= 80 ? 80 : 0;
@@ -191,7 +191,7 @@ async function anomaly(env: TickEnv, payload?: { id?: string }): Promise<RunOutp
   if (!tx) return ok('Bukan pengeluaran baru berkategori', 0, { skipped: true });
   const t = new Date(tx.occurred_at).getTime();
   const [{ data: hist }, { data: twins }] = await Promise.all([
-    env.db.from('transactions').select('amount').eq('kind', 'expense').eq('category_id', tx.category_id).neq('id', tx.id).gte('occurred_at', new Date(t - 90 * 86400_000).toISOString()),
+    env.db.from('transactions').select('amount').eq('kind', 'expense').is('debt_id', null).eq('category_id', tx.category_id).neq('id', tx.id).gte('occurred_at', new Date(t - 90 * 86400_000).toISOString()),
     env.db.from('transactions').select('id').eq('kind', 'expense').eq('amount', tx.amount).eq('account_id', tx.account_id).neq('id', tx.id)
       .gte('occurred_at', new Date(t - 10 * 60_000).toISOString()).lte('occurred_at', new Date(t + 10 * 60_000).toISOString()),
   ]);
@@ -220,7 +220,7 @@ async function weekly(env: TickEnv): Promise<RunOutput> {
   const { db, today } = env;
   const from = zonedToIso(addDays(today, -6));
   const [tx, targets, reviews] = await Promise.all([
-    db.from('transactions').select('kind,amount').gte('occurred_at', from).then((r) => r.data ?? []),
+    db.from('transactions').select('kind,amount').is('debt_id', null).gte('occurred_at', from).then((r) => r.data ?? []),
     db.from('research_targets').select('title,progress').lt('progress', 100).order('due_date', { nullsFirst: false }).limit(3).then((r) => r.data ?? []),
     db.from('vocab_reviews').select('id', { count: 'exact', head: true }).gte('created_at', from).then((r) => r.count ?? 0),
   ]);

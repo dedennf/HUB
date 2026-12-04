@@ -5,7 +5,7 @@ import { z } from 'zod';
 import { requireUser } from '@/lib/auth';
 import { createClient } from '@/lib/supabase/server';
 import { addDays, isHhmm, isIsoDate, todayIso, zonedParts, zonedToIso } from '@/lib/time';
-import { parseCsv, parseImport, MAX_IMPORT_ROWS, type ParsedRow } from '@/lib/tx-import';
+import { isLoan, parseCsv, parseImport, MAX_IMPORT_ROWS, TX_KIND, type ParsedRow } from '@/lib/tx-import';
 import { readXlsx } from '@/lib/tx-import-xlsx';
 
 export type PreviewResult = { ok: true; fileName: string; rows: ParsedRow[] } | { ok: false; message: string };
@@ -37,11 +37,16 @@ export async function previewImport(form: FormData): Promise<PreviewResult> {
 
   const db = await createClient();
   const today = todayIso();
-  const [{ data: accounts }, { data: categories }] = await Promise.all([
+  const [{ data: accounts }, { data: categories }, { data: debts }] = await Promise.all([
     db.from('accounts').select('id,name,aliases,type').eq('is_archived', false),
     db.from('categories').select('id,name,kind').eq('is_hidden', false),
+    db.from('debts').select('direction,person,amount,paid_amount,occurred_on,created_at').order('occurred_on', { ascending: true, nullsFirst: true }).order('created_at'),
   ]);
-  const lk = { accounts: accounts ?? [], categories: (categories ?? []) as { id: string; name: string; kind: 'expense' | 'income' }[] };
+  const lk = {
+    accounts: accounts ?? [],
+    categories: (categories ?? []) as { id: string; name: string; kind: 'expense' | 'income' }[],
+    debts: (debts ?? []).map((d) => ({ direction: d.direction as 'receivable' | 'payable', person: d.person, remaining: d.amount - d.paid_amount })),
+  };
   const first = parseImport(header, rows, lk, today);
   if (first.error) return { ok: false, message: first.error };
   if (!first.rows.length) return { ok: false, message: 'Tidak ada baris transaksi di file ini.' };
@@ -58,10 +63,13 @@ export async function previewImport(form: FormData): Promise<PreviewResult> {
 }
 
 const rowSchema = z.object({
+  line: z.number().int().positive(),
   date: z.string().refine(isIsoDate), time: z.string().refine(isHhmm),
-  kind: z.enum(['expense', 'income', 'transfer']), amount: z.number().int().positive().max(1e13),
+  kind: z.enum(['expense', 'income', 'transfer', 'lend', 'borrow', 'collect', 'repay']), amount: z.number().int().positive().max(1e13),
   account_id: z.uuid(), to_account_id: z.uuid().nullable(), category_id: z.uuid().nullable(), note: z.string().max(500).nullable(),
-}).refine((r) => (r.kind === 'transfer' ? !!r.to_account_id && r.to_account_id !== r.account_id : !r.to_account_id), 'Akun tujuan tidak valid.');
+  person: z.string().trim().max(80).nullable(),
+}).refine((r) => (r.kind === 'transfer' ? !!r.to_account_id && r.to_account_id !== r.account_id : !r.to_account_id), 'Akun tujuan tidak valid.')
+  .refine((r) => (isLoan(r.kind) ? !!r.person && !r.category_id : true), 'Pinjaman butuh nama orang dan tanpa kategori.');
 
 export async function commitImport(input: { fileName: string; rows: unknown[] }): Promise<{ ok: true; count: number; batchId: string } | { ok: false; message: string }> {
   await requireUser();
@@ -81,38 +89,27 @@ export async function commitImport(input: { fileName: string; rows: unknown[] })
   ]);
   if ((acc ?? []).length !== accIds.length) return { ok: false, message: 'Ada akun yang sudah tidak ada. Unggah ulang file.' };
   const catKind = new Map((cats ?? []).map((c) => [c.id, c.kind]));
-  if (rows.some((r) => r.category_id && catKind.get(r.category_id) !== r.kind)) return { ok: false, message: 'Ada kategori yang tidak cocok dengan jenisnya. Unggah ulang file.' };
+  if (rows.some((r) => r.category_id && catKind.get(r.category_id) !== TX_KIND[r.kind])) return { ok: false, message: 'Ada kategori yang tidak cocok dengan jenisnya. Unggah ulang file.' };
 
-  const sum = (k: string) => rows.filter((r) => r.kind === k).reduce((n, r) => n + r.amount, 0);
-  const { data: batch, error: bErr } = await db.from('import_batches')
-    .insert({ file_name: input.fileName.slice(0, 120), row_count: rows.length, total_expense: sum('expense'), total_income: sum('income') })
-    .select('id').single();
-  if (bErr || !batch) return { ok: false, message: 'Gagal memulai impor.' };
-  // satu perintah insert: semua baris tersimpan, atau tidak sama sekali
-  const { error } = await db.from('transactions').insert(rows.map((r) => ({
-    kind: r.kind, amount: r.amount, account_id: r.account_id, to_account_id: r.to_account_id, category_id: r.category_id,
-    note: r.note, occurred_at: zonedToIso(r.date, r.time), source: 'import', import_batch_id: batch.id,
-  })));
-  if (error) {
-    await db.from('import_batches').delete().eq('id', batch.id);
-    console.error('[impor] gagal menyimpan:', error.message);
-    return { ok: false, message: 'Gagal menyimpan transaksi. Tidak ada yang tersimpan, coba lagi.' };
+  // satu fungsi database: transaksi biasa, pinjaman baru, dan pengembalian tersimpan semua atau tidak sama sekali
+  const { data, error } = await db.rpc('import_transactions', { p_file_name: input.fileName, p_rows: rows });
+  if (error || !data) {
+    console.error('[impor] gagal menyimpan:', error?.message);
+    const msg = error?.message?.startsWith('Baris') ? error.message : 'Gagal menyimpan transaksi. Tidak ada yang tersimpan, coba lagi.';
+    return { ok: false, message: msg };
   }
+  const batch = data as { batch_id: string; count: number };
   revalidatePath('/', 'layout');
-  return { ok: true, count: rows.length, batchId: batch.id };
+  return { ok: true, count: batch.count, batchId: batch.batch_id };
 }
 
-/** Batalkan satu impor: semua transaksinya dihapus dan saldo kembali seperti sebelum impor. */
+/** Batalkan satu impor: semua transaksinya dihapus, saldo dan utang-piutang kembali seperti sebelum impor (D-74). */
 export async function undoImport(batchId: string): Promise<{ ok: boolean; message: string }> {
   await requireUser();
   if (!z.uuid().safeParse(batchId).success) return { ok: false, message: 'Impor tidak valid.' };
   const db = await createClient();
-  const { data: b } = await db.from('import_batches').select('id,undone_at').eq('id', batchId).maybeSingle();
-  if (!b) return { ok: false, message: 'Impor tidak ditemukan.' };
-  if (b.undone_at) return { ok: false, message: 'Impor ini sudah dibatalkan.' };
-  const { error, count } = await db.from('transactions').delete({ count: 'exact' }).eq('import_batch_id', batchId);
-  if (error) return { ok: false, message: 'Gagal membatalkan impor.' };
-  await db.from('import_batches').update({ undone_at: new Date().toISOString() }).eq('id', batchId);
+  const { data: count, error } = await db.rpc('undo_import', { p_batch: batchId });
+  if (error) return { ok: false, message: error.message.includes('sudah dibatalkan') ? 'Impor ini sudah dibatalkan.' : 'Gagal membatalkan impor.' };
   revalidatePath('/', 'layout');
-  return { ok: true, message: `${count ?? 0} transaksi dihapus, saldo kembali seperti sebelum impor.` };
+  return { ok: true, message: `${count ?? 0} transaksi dihapus, saldo dan utang-piutang kembali seperti sebelum impor.` };
 }

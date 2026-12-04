@@ -29,7 +29,7 @@ export function getTransactionsInMonth(s: Db, ym: string) {
   const end = zonedToIso(`${next}-01`);
   return rows<T.Transaction>(
     s.from('transactions')
-      .select('id,kind,amount,account_id,to_account_id,category_id,subcategory,merchant,note,occurred_at,source,group_id')
+      .select('id,kind,amount,account_id,to_account_id,category_id,subcategory,merchant,note,occurred_at,source,group_id,debt_id')
       .gte('occurred_at', start).lt('occurred_at', end)
       .order('occurred_at', { ascending: false }).order('created_at', { ascending: false }),
   );
@@ -37,7 +37,7 @@ export function getTransactionsInMonth(s: Db, ym: string) {
 
 export async function getTransaction(s: Db, id: string): Promise<T.Transaction | null> {
   const { data, error } = await s.from('transactions')
-    .select('id,kind,amount,account_id,to_account_id,category_id,subcategory,merchant,note,occurred_at,source,group_id')
+    .select('id,kind,amount,account_id,to_account_id,category_id,subcategory,merchant,note,occurred_at,source,group_id,debt_id')
     .eq('id', id).maybeSingle();
   if (error) throw new Error(error.message);
   return data as T.Transaction | null;
@@ -91,7 +91,7 @@ export async function getCalendarSources(s: Db) {
 /** Transaksi ringan sejak tanggal (WIB) tertentu, untuk grafik dan ringkasan. */
 export const getTransactionsSince = (s: Db, date: string) =>
   rows<import('@/lib/finance').TxLite>(
-    s.from('transactions').select('kind,amount,account_id,to_account_id,category_id,occurred_at').gte('occurred_at', zonedToIso(date)).order('occurred_at'),
+    s.from('transactions').select('kind,amount,account_id,to_account_id,category_id,occurred_at,debt_id').gte('occurred_at', zonedToIso(date)).order('occurred_at'),
   );
 
 async function count(q: PromiseLike<{ count: number | null; error: { message: string } | null }>): Promise<number> {

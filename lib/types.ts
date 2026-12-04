@@ -12,7 +12,7 @@ export type Category = {
 export type Transaction = {
   id: string; kind: 'expense' | 'income' | 'transfer'; amount: number; account_id: string; to_account_id: string | null;
   category_id: string | null; subcategory: string | null; merchant: string | null; note: string | null;
-  occurred_at: string; source: string; group_id: string | null;
+  occurred_at: string; source: string; group_id: string | null; debt_id?: string | null;
 };
 export type Bill = {
   id: string; name: string; amount: number; frequency: 'monthly' | 'yearly' | 'once'; next_due_date: string | null;

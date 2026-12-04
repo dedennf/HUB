@@ -73,7 +73,7 @@ async function metricValue(env: TickEnv, c: { metric: string; category?: string;
   }
   if (c.metric === 'category_spend_week' || c.metric === 'category_spend_month') {
     const from = c.metric === 'category_spend_week' ? addDays(env.today, 1 - isoWeekday(env.today)) : `${env.today.slice(0, 7)}-01`;
-    let q = env.db.from('transactions').select('amount').eq('kind', 'expense').gte('occurred_at', zonedToIso(from));
+    let q = env.db.from('transactions').select('amount').eq('kind', 'expense').is('debt_id', null).gte('occurred_at', zonedToIso(from));
     if (c.category) {
       const r = await resolveCategory(env.db, c.category, 'expense');
       if (r.kind !== 'found') return null;

@@ -27,6 +27,7 @@ export async function buildTemplate(accounts: string[], expense: string[], incom
     { header: 'Akun tujuan', key: 'tujuan', width: 18 },
     { header: 'Kategori', key: 'kategori', width: 22 },
     { header: 'Catatan', key: 'catatan', width: 34 },
+    { header: 'Orang', key: 'orang', width: 16 },
   ];
   const head = tx.getRow(1);
   head.font = { bold: true, color: { argb: 'FFFFFFFF' } };
@@ -44,7 +45,7 @@ export async function buildTemplate(accounts: string[], expense: string[], incom
   const last = MAX_IMPORT_ROWS + 1;
   const list = (formula: string) => ({ type: 'list' as const, allowBlank: true, formulae: [formula], showErrorMessage: false });
   for (let r = 2; r <= last; r++) {
-    tx.getCell(`C${r}`).dataValidation = list('"Pengeluaran,Pemasukan,Transfer"');
+    tx.getCell(`C${r}`).dataValidation = list('"Pengeluaran,Pemasukan,Transfer,Pinjamkan,Pengembalian,Pinjam,Bayar utang"');
     if (accounts.length) {
       tx.getCell(`E${r}`).dataValidation = list(`Daftar!$A$2:$A$${accounts.length + 1}`);
       tx.getCell(`F${r}`).dataValidation = list(`Daftar!$A$2:$A$${accounts.length + 1}`);
@@ -57,11 +58,14 @@ export async function buildTemplate(accounts: string[], expense: string[], incom
   const lines: [string, boolean?][] = [
     ['Cara mengisi template transaksi Kompas', true],
     ['1. Isi lembar "Transaksi", satu baris satu transaksi. Jangan ubah baris judul. Maksimal 500 baris sekali unggah.'],
-    ['2. Tanggal: 03/12/2026 atau 3 Des 2026. Jam boleh kosong (dianggap 12:00), atau tulis 13:45.'],
+    ['2. Tanggal: 03/12/2026 atau 3 Des 2026. Jam boleh kosong (dianggap 12:00), atau tulis 13:45 atau cukup 14.'],
     ['3. Jenis: Pengeluaran, Pemasukan, atau Transfer. Kosong dianggap Pengeluaran.'],
     ['4. Nominal: angka saja (25000), atau 25rb dan 1,5jt juga terbaca.'],
     ['5. Akun: pilih dari daftar (nama lain akun juga dikenali). Akun tujuan hanya untuk Transfer.'],
     ['6. Kategori boleh kosong. Kategori yang tidak dikenal tetap disimpan tanpa kategori.'],
+    ['   Pinjam-meminjam bukan pengeluaran atau pemasukan. Isi kolom Orang, kosongkan Kategori:'],
+    ['   Pinjamkan = kamu meminjamkan uang (saldo berkurang, tercatat sebagai piutang). Pengembalian = uang pinjaman itu dikembalikan ke kamu.'],
+    ['   Pinjam = kamu meminjam uang (saldo bertambah, tercatat sebagai utang). Bayar utang = kamu mengembalikan pinjaman itu.'],
     ['7. Simpan file, lalu unggah di Kompas: Uang, Transaksi, Impor dari Excel. Kompas menampilkan pratinjau dulu, tidak ada yang tersimpan sebelum kamu menekan Simpan.'],
     ['8. Bisa juga dibuka di Google Sheets atau Numbers. Unduh sebagai .xlsx atau .csv sebelum diunggah.'],
     [''],
@@ -69,6 +73,8 @@ export async function buildTemplate(accounts: string[], expense: string[], incom
     ['01/12/2026 | 07:30 | Pengeluaran | 18000 | GoPay | | Makan & minum | Kopi pagi'],
     ['01/12/2026 |       | Pemasukan   | 1500000 | BCA | | Gaji | Honor asisten'],
     ['02/12/2026 |       | Transfer    | 200000 | BCA | GoPay | | Isi saldo'],
+    ['01/12/2026 |       | Pinjamkan   | 325900 | BCA | | | Nalangin lab | Rizky'],
+    ['02/12/2026 |       | Pengembalian | 325900 | BCA | | | Diganti | Rizky'],
   ];
   for (const [t, bold] of lines) {
     const row = help.addRow([t]);
