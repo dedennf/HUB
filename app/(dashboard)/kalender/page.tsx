@@ -7,8 +7,9 @@ import { ProgressCard } from '@/components/ui/ProgressCard';
 import { AddButton, EmptyState, PageHeader, Section } from '@/components/ui/Section';
 import { TaskRow } from '@/components/ui/TaskRow';
 import { WeekStrip } from '@/components/ui/WeekStrip';
-import { buildCalendarItems, CALENDAR_TYPES, type CalendarItem } from '@/lib/calendar';
-import { db, getCalendarSources, getResearchProjects } from '@/lib/data';
+import { buildCalendarItems as buildAll, CALENDAR_TYPES, filterCalendar, hiddenTypes, readHiddenGroups, type CalendarItem, type CalendarSources } from '@/lib/calendar';
+import { db, getCalendarSources, getResearchProjects, getSettings } from '@/lib/data';
+import { CalendarFilter } from './CalendarFilter';
 import { formatDayShort, formatMonthYear, formatTime } from '@/lib/format';
 import { summarizeProject } from '@/lib/research';
 import { taskRowProps } from '@/lib/task-view';
@@ -77,7 +78,12 @@ export default async function AgendaPage({ searchParams }: PageProps<'/kalender'
   const prev = view === 'bulan' ? shiftMonth(-1) : addDays(selected, -7);
   const next = view === 'bulan' ? shiftMonth(1) : addDays(selected, 7);
   const s = await db();
-  const [sources, projects] = await Promise.all([getCalendarSources(s), getResearchProjects(s)]);
+  const [sources, projects, settings] = await Promise.all([getCalendarSources(s), getResearchProjects(s), getSettings(s, ['calendar_hidden'])]);
+  // D-75: kelompok yang disembunyikan pengguna tidak tampil di semua tampilan Agenda
+  const hiddenGroups = readHiddenGroups(settings.calendar_hidden);
+  const hidden = hiddenTypes(hiddenGroups);
+  const buildCalendarItems = (src: CalendarSources, a: string, b: string) => filterCalendar(buildAll(src, a, b), hidden);
+  const showTasks = !hidden.has('tugas');
   const courses = new Map(sources.courses.map((c) => [c.id, c]));
   const active = sources.semesters.find((x) => x.is_active);
 
@@ -93,8 +99,8 @@ export default async function AgendaPage({ searchParams }: PageProps<'/kalender'
     .filter((t) => t.status !== 'done' && !t.parent_id)
     .sort((a, b) => (a.due_at ?? '9999').localeCompare(b.due_at ?? '9999'))
     .slice(0, 6);
-  const dueDays = new Set(sources.tasks.filter((t) => t.status !== 'done' && t.due_at).map((t) => zonedParts(t.due_at!).date));
-  const research = summarizeProject(projects, sources.targets, sources.supervisions, today);
+  const dueDays = new Set(showTasks ? sources.tasks.filter((t) => t.status !== 'done' && t.due_at).map((t) => zonedParts(t.due_at!).date) : []);
+  const research = hidden.has('riset') ? null : summarizeProject(projects, sources.targets, sources.supervisions, today);
 
   const from = addDays(selected, 1);
   const upcoming = buildCalendarItems(sources, from, addDays(from, 13));
@@ -117,6 +123,7 @@ export default async function AgendaPage({ searchParams }: PageProps<'/kalender'
         { key: 'minggu', label: 'Minggu', href: q(selected, 'minggu') },
         { key: 'bulan', label: 'Bulan', href: q(selected, 'bulan') },
       ]} />
+      <CalendarFilter hidden={hiddenGroups} />
       {view === 'bulan'
         ? <MonthGrid month={selected.slice(0, 7)} selected={selected} today={today} items={monthItems!} hrefFor={(d) => q(d)} />
         : <WeekStrip selected={selected} today={today} dueDays={dueDays} hrefFor={(d) => q(d)} />}
@@ -130,7 +137,7 @@ export default async function AgendaPage({ searchParams }: PageProps<'/kalender'
                 start={c.time} end={c.endTime} place={c.subtitle} href={editHref(c)} />
             ))}
           </div>
-        ) : <div className="card"><EmptyState>Tidak ada kelas atau acara{selected === today ? ' hari ini' : ''}.</EmptyState></div>}
+        ) : <div className="card"><EmptyState>{hiddenGroups.length ? 'Tidak ada yang ditampilkan untuk pilihan ini.' : `Tidak ada kelas atau acara${selected === today ? ' hari ini' : ''}.`}</EmptyState></div>}
         {view === 'bulan' && otherDayItems.length > 0 && (
           <div className="card rows mt-3 overflow-hidden">
             {otherDayItems.map((i, k) => <AgendaLine key={k} i={i} />)}
@@ -138,11 +145,11 @@ export default async function AgendaPage({ searchParams }: PageProps<'/kalender'
         )}
       </Section>}
 
-      <Section title="Tugas" href="/kuliah">
+      {showTasks && <Section title="Tugas" href="/kuliah">
         {openTasks.length ? (
           <div className="card rows overflow-hidden">{openTasks.map((t) => <TaskRow key={t.id} {...taskRowProps(t, courses, today)} href={`/catat/tugas/${t.id}?kembali=/kalender`} />)}</div>
         ) : <div className="card"><EmptyState>Semua tugas beres.</EmptyState></div>}
-      </Section>
+      </Section>}
 
       {research && (
         <ProgressCard title={research.project.title} percent={research.percent} href="/riset"
@@ -170,7 +177,7 @@ export default async function AgendaPage({ searchParams }: PageProps<'/kalender'
               </div>
             ))}
           </div>
-        ) : <div className="card"><EmptyState>Tidak ada tenggat, tagihan, atau acara dalam 14 hari ke depan.</EmptyState></div>}
+        ) : <div className="card"><EmptyState>Tidak ada tenggat, tagihan, atau acara dalam 14 hari ke depan{hiddenGroups.length ? ' untuk kelompok yang ditampilkan' : ''}.</EmptyState></div>}
       </Section>}
     </div>
   );
