@@ -57,7 +57,7 @@ export async function buildTemplate(accounts: string[], expense: string[], incom
   const lines: [string, boolean?][] = [
     ['Cara mengisi template transaksi Kompas', true],
     ['1. Isi lembar "Transaksi", satu baris satu transaksi. Jangan ubah baris judul. Maksimal 500 baris sekali unggah.'],
-    ['2. Tanggal: 03/12/2026 atau 3 Des 2026. Jam boleh kosong (dianggap 12:00), atau tulis 13:45.'],
+    ['2. Tanggal: 03/12/2026 atau 3 Des 2026. Jam boleh kosong (dianggap 12:00), atau tulis 13:45 atau cukup 14.'],
     ['3. Jenis: Pengeluaran, Pemasukan, atau Transfer. Kosong dianggap Pengeluaran.'],
     ['4. Nominal: angka saja (25000), atau 25rb dan 1,5jt juga terbaca.'],
     ['5. Akun: pilih dari daftar (nama lain akun juga dikenali). Akun tujuan hanya untuk Transfer.'],

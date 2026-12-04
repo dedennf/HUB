@@ -73,7 +73,10 @@ export function parseTime(v: unknown): string | null {
     const mins = Math.round(v * 1440);
     return `${String(Math.floor(mins / 60) % 24).padStart(2, '0')}:${String(mins % 60).padStart(2, '0')}`;
   }
-  const m = String(v).trim().match(/^(\d{1,2})[.:](\d{2})$/);
+  // jam bulat: angka 14 atau teks "14" atau "14 WIB" berarti 14:00
+  const hour = String(v).trim().toLowerCase().replace(/\s*(wib|jam)$/, '');
+  if (/^\d{1,2}$/.test(hour)) return Number(hour) <= 23 ? `${hour.padStart(2, '0')}:00` : null;
+  const m = hour.match(/^(\d{1,2})[.:](\d{2})$/);
   if (!m) return null;
   const t = `${m[1].padStart(2, '0')}:${m[2]}`;
   return isHhmm(t) ? t : null;

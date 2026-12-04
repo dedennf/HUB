@@ -25,6 +25,10 @@ describe('nilai sel', () => {
     expect(parseTime('7.30')).toBe('07:30');
     expect(parseTime(0.5)).toBe('12:00');
     expect(parseTime('25:00')).toBeNull();
+    expect(parseTime(14)).toBe('14:00');
+    expect(parseTime('9')).toBe('09:00');
+    expect(parseTime('14 WIB')).toBe('14:00');
+    expect(parseTime(24)).toBeNull();
     expect(parseKind('Pengeluaran')).toBe('expense');
     expect(parseKind('masuk')).toBe('income');
     expect(parseKind('TF')).toBe('transfer');

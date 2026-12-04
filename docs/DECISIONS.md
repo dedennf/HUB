@@ -809,3 +809,5 @@ Untuk transaksi yang terlewat beberapa hari, halaman **Uang › Transaksi › Im
 **Batalkan impor** (`undoImport`) di Riwayat impor menghapus semua transaksi dalam batch itu dan mengembalikan saldo. Butuh dua ketukan supaya tidak terhapus tidak sengaja.
 
 Pengguna sendiri yang memilih baris dan menekan Simpan setelah melihat pratinjau, jadi aturan konfirmasi SPEC 6.3 terpenuhi tanpa kartu Ra. Migrasi 0023 menambah tabel `import_batches` (RLS pemilik) dan kolom `transactions.import_batch_id`. Dependensi `uuid` milik exceljs dipaksa ke ^11.1.1 lewat `overrides` karena versi lamanya punya advisory GHSA-w5hq-g745-h8pq. `npm audit` kini bersih.
+
+**Pembaruan D-73.** Kolom Jam juga menerima jam bulat: angka `14`, teks `"9"`, atau `"14 WIB"` dibaca sebagai 14:00 dan 09:00. Sebelumnya hanya `14:00` atau `14.00` yang terbaca, sehingga template yang diisi pemilik dengan angka 12 sampai 14 akan ditolak seluruhnya.
