@@ -1,4 +1,4 @@
-import { Bell, Brain, DatabaseBackup, FlaskConical, History, Languages, Palette, Settings, Zap } from 'lucide-react';
+import { Bell, Brain, Utensils, DatabaseBackup, FlaskConical, History, Languages, Palette, Settings, Zap } from 'lucide-react';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { Avatar } from '@/components/ui/Avatar';
@@ -12,6 +12,8 @@ import {
 import { formatDayMonth } from '@/lib/format';
 import { readText, readTheme } from '@/lib/settings';
 import { zonedParts } from '@/lib/time';
+import { PROTOCOLS } from '@/lib/nutrition/fasting';
+import { getNutritionProfile } from '@/lib/nutrition/store';
 
 export const metadata: Metadata = { title: 'Saya' };
 const THEME = { auto: 'Tema otomatis', light: 'Tema terang', dark: 'Tema gelap' } as const;
@@ -19,9 +21,10 @@ const THEME = { auto: 'Tema otomatis', light: 'Tema terang', dark: 'Tema gelap' 
 export default async function SayaPage() {
   const user = await requireUser();
   const s = await db();
-  const [settings, semesters, projects, targets, vocab, due, automations, memory, lastImport] = await Promise.all([
+  const [settings, semesters, projects, targets, vocab, due, automations, memory, lastImport, nutrition] = await Promise.all([
     getSettings(s, ['profile_name', 'profile_program', 'theme', 'briefing_time', 'quiet_hours']), getSemesters(s), getResearchProjects(s),
     getResearchTargets(s), countVocab(s), countDueVocab(s), countActiveAutomations(s), getAgentMemory(s), getLastImport(s),
+    getNutritionProfile(s).catch(() => null),
   ]);
   const name = readText(settings.profile_name);
   const program = readText(settings.profile_program);
@@ -45,6 +48,8 @@ export default async function SayaPage() {
             detail={projects.length ? `${projects.length} proyek · ${targets.length} target` : 'Target, literatur, bimbingan'} />
           <MenuRow href="/bahasa" icon={Languages} title="Bahasa Inggris"
             detail={vocab ? `${due} kata siap diulang · ${vocab} kata` : 'Belum ada kosakata'} />
+          <MenuRow href="/makan" icon={Utensils} title="Makan & puasa"
+            detail={nutrition?.fasting_enabled ? `Puasa ${nutrition.fasting_protocol === 'custom' ? 'jadwal sendiri' : PROTOCOLS[nutrition.fasting_protocol].label} · makan ${nutrition.eat_start.slice(0, 5).replace(':', '.')} sampai ${nutrition.eat_end.slice(0, 5).replace(':', '.')}` : 'Jadwal puasa, air minum, pengingat'} />
           <MenuRow href="/otomasi" icon={Zap} title="Otomasi" detail={automations ? `${automations} aturan aktif` : 'Belum ada aturan aktif'} />
         </div>
       </Section>

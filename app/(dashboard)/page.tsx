@@ -9,6 +9,9 @@ import { PendingActions } from '@/components/ra/PendingActions';
 import { cardFor, type ActionRow } from '@/lib/agent/cards';
 import { loadLookups } from '@/lib/agent/service';
 import { QuickActions } from '@/components/ui/QuickActions';
+import { FastingCard } from '@/components/makan/FastingCard';
+import { fastingView } from '@/lib/nutrition/fasting';
+import { getNutritionProfile, getOpenFast } from '@/lib/nutrition/store';
 import { EnglishCard } from '@/components/home/EnglishCard';
 import { QuickAccounts } from '@/components/home/QuickAccounts';
 import { SafeSpendCard } from '@/components/home/SafeSpendCard';
@@ -41,10 +44,11 @@ export default async function BerandaPage() {
   const now = new Date();
   const today = todayIso(now);
   const s = await db();
-  const [accounts, investments, debts, sources, courses, txs, projects, pending, unread, dueVocab, settings, categories, english, bands, { data: day }] = await Promise.all([
+  const [accounts, investments, debts, sources, courses, txs, projects, pending, unread, dueVocab, settings, categories, english, bands, { data: day }, nutrition, openFast] = await Promise.all([
     getAccounts(s), getInvestments(s), getDebts(s), getCalendarSources(s), getCourses(s), getTransactionsSince(s, addDays(today, -365)),
     getResearchProjects(s), loadPending(s, today), countUnreadNotifications(s), countDueVocab(s), getSettings(s, ['profile_name']),
     getCategories(s), loadProfile(s), bandSummary(s, today), s.from('english_days').select('done,skill').eq('day', today).maybeSingle(),
+    getNutritionProfile(s).catch(() => null), getOpenFast(s).catch(() => null),
   ]);
 
   const ready = readyMoney(accounts);
@@ -75,6 +79,7 @@ export default async function BerandaPage() {
     ...(dueVocab > 0 ? [{ key: 'vocab', color: 'study' as const, text: `${dueVocab} kosakata siap diulang`, action: { label: 'Ulang', href: '/bahasa/sesi' } }] : []),
   ];
 
+  const fast = fastingView(nutrition, openFast, now);
   const safe = safeToSpend(categories, monthTxs, today, (t) => zonedParts(t.occurred_at).date);
 
   const upcoming = openTasks.filter((t) => zonedParts(t.due_at!).date >= today).sort((a, b) => a.due_at!.localeCompare(b.due_at!)).slice(0, 3);
@@ -102,6 +107,8 @@ export default async function BerandaPage() {
       </section>
 
       <div className="lg:hidden"><QuickActions /></div>
+
+      {fast.mode !== 'off' && nutrition && <FastingCard view={fast} protocol={nutrition.fasting_protocol} compact />}
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2 lg:gap-5">
         <BriefingCard title="Hari ini" items={items} />

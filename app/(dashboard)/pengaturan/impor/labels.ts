@@ -7,5 +7,6 @@ export const TABLE_LABEL: Record<string, string> = {
   research_targets: 'Target riset', readings: 'Literatur', supervisions: 'Bimbingan', events: 'Acara', agent_memory: 'Memori Ra',
   settings: 'Pengaturan', automations: 'Otomasi', vocab: 'Kosakata', vocab_reviews: 'Riwayat review kata',
   writing_submissions: 'Tulisan', mistake_patterns: 'Pola kesalahan', practice_sessions: 'Sesi latihan',
+  nutrition_profiles: 'Profil makan', fasting_sessions: 'Sesi puasa', water_logs: 'Catatan air minum',
 };
 export const tableLabel = (t: string) => TABLE_LABEL[t] ?? t;

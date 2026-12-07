@@ -8,7 +8,12 @@ import { writeBackup } from '@/lib/backup';
 import { formatRp } from '@/lib/format';
 import type { NotificationInput } from '@/lib/notify';
 import { addDays, isoWeekday, zonedParts, zonedToIso } from '@/lib/time';
-import { dailyCron, type Quiet } from './time';
+import { waterTarget } from '@/lib/nutrition/akg';
+import {
+  formatDuration, hhmm as clock, scheduledFastHours, scheduledStartDue, staleSessionEnd, waterSlotDue, windowCloseSoonDue, windowOpenDue,
+} from '@/lib/nutrition/fasting';
+import { closeFast, getNutritionProfile, getOpenFast, insertFast, waterOn } from '@/lib/nutrition/store';
+import { dailyCron, inQuiet, type Quiet } from './time';
 
 export type TickEnv = {
   db: SupabaseClient; now: Date; today: string; quiet: Quiet; settings: Record<string, unknown>;
@@ -270,6 +275,65 @@ async function backup(env: TickEnv): Promise<RunOutput> {
   }
 }
 
+/**
+ * Puasa terjadwal (modul Makan & Puasa, D-76): sesi dimulai otomatis saat jendela makan tutup, sesi yang terlupa
+ * ditutup di jam buka jendela setelah targetnya tercapai, plus pengingat jendela buka dan satu jam sebelum tutup.
+ */
+async function fasting(env: TickEnv): Promise<RunOutput> {
+  const { db, now, today } = env;
+  const p = await getNutritionProfile(db);
+  if (!p?.fasting_enabled) return ok('Puasa tidak aktif', 0, { skipped: true });
+  let open = await getOpenFast(db);
+  let written = 0, n = 0;
+  const start = scheduledStartDue(p, now);
+  if (open) {
+    const end = staleSessionEnd(p, open, now, start ? 20 : 36);
+    if (end) { await closeFast(db, open.id, end, 'schedule'); open = null; written++; }
+  }
+  if (start && !open) {
+    const r = await insertFast(db, { started_at: start, target_hours: scheduledFastHours(p), started_by: 'schedule' });
+    if (r.id) written++;
+  }
+  if (windowOpenDue(p, now)) {
+    const elapsed = open ? Math.floor((now.getTime() - new Date(open.started_at).getTime()) / 60_000) : 0;
+    if (await env.notify({
+      title: 'Jendela makan dibuka',
+      body: open ? `Puasa ${formatDuration(elapsed)} tercapai. Tekan Akhiri puasa saat mulai makan.` : `Jendela makan sampai ${clock(p.eat_end).replace(':', '.')}.`,
+      url: '/makan', category: 'nutrition', dedupe_key: `fast-open:${today}`,
+      actions: open ? [{ action: 'end_fast', title: 'Akhiri puasa' }] : undefined,
+    })) n++;
+  }
+  if (windowCloseSoonDue(p, now)) {
+    if (await env.notify({
+      title: 'Jendela makan tutup 1 jam lagi',
+      body: `Tutup ${clock(p.eat_end).replace(':', '.')}. Setelah itu puasa ${scheduledFastHours(p)} jam dimulai otomatis.`,
+      url: '/makan', category: 'nutrition', dedupe_key: `fast-close:${today}`,
+    })) n++;
+  }
+  return ok(open ? 'Puasa berjalan' : 'Jendela makan atau menunggu', n, { written });
+}
+
+/** Pengingat minum (D-76): tiap slot di rentang jam, dilewati saat jam tenang atau bila baru minum dalam 60 menit. */
+async function water(env: TickEnv): Promise<RunOutput> {
+  const { db, now, today } = env;
+  const p = await getNutritionProfile(db);
+  if (!p) return ok('Profil makan belum diisi', 0, { skipped: true });
+  const slot = waterSlotDue(p, now);
+  if (slot === null) return ok('Bukan jam pengingat minum', 0, { skipped: true });
+  if (inQuiet(now, env.quiet)) return ok('Jam tenang, pengingat minum dilewati', 0, { skipped: true });
+  const { total, logs } = await waterOn(db, today);
+  if (logs.some((l) => now.getTime() - new Date(l.drank_at).getTime() < 60 * 60_000)) return ok('Baru minum, pengingat dilewati', 0, { skipped: true });
+  const target = waterTarget(p, today);
+  if (target && total >= target) return ok('Target air tercapai', 0, { skipped: true });
+  const n = await env.notify({
+    title: 'Waktunya minum',
+    body: target ? `Baru ${total.toLocaleString('id-ID')} mL dari ${target.toLocaleString('id-ID')} mL hari ini.` : `Hari ini ${total.toLocaleString('id-ID')} mL.`,
+    url: '/makan', category: 'nutrition', dedupe_key: `water:${today}:${slot}`,
+    actions: [{ action: 'water_250', title: '+250 mL' }],
+  });
+  return ok(`Slot ${slot}, ${total} mL`, Number(n));
+}
+
 export const SYSTEM_AUTOMATIONS: SystemDef[] = [
   { key: 'briefing', name: 'Briefing pagi', mode: 'agent', description: 'Kuliah hari ini, tenggat terdekat, tagihan, saldo kritis, kosakata', trigger: (s) => ({ type: 'schedule', cron: dailyCron(s.briefing_time, '06:30') }), run: briefing },
   { key: 'recap', name: 'Rekap malam', mode: 'agent', description: 'Pengeluaran hari ini, tugas selesai, persiapan besok', trigger: (s) => ({ type: 'schedule', cron: dailyCron(s.recap_time, '21:00') }), run: recap },
@@ -284,5 +348,7 @@ export const SYSTEM_AUTOMATIONS: SystemDef[] = [
   { key: 'vocab', name: 'Review kosakata', mode: 'rule', description: 'Jumlah kata yang jatuh tempo', trigger: (s) => ({ type: 'schedule', cron: dailyCron(s.vocab_review_time, '19:30') }), run: vocabReview },
   { key: 'busy_week', name: 'Penyeimbang minggu padat', mode: 'agent', description: 'Minggu padat tugas atau ujian: saran mengurangi beban lain', trigger: () => ({ type: 'schedule', cron: '0 6 * * 1' }), run: busyWeek },
   { key: 'backup', name: 'Cadangan otomatis', mode: 'rule', auto_write: true, description: 'Tiap Minggu dini hari, simpan 8 cadangan terakhir di penyimpanan privat', trigger: () => ({ type: 'schedule', cron: '30 2 * * 0' }), run: backup },
+  { key: 'fasting', name: 'Puasa terjadwal', mode: 'rule', auto_write: true, description: 'Mulai puasa saat jendela makan tutup, pengingat jendela buka dan satu jam sebelum tutup', trigger: () => ({ type: 'schedule', cron: EVERY_TICK }), run: fasting },
+  { key: 'water', name: 'Pengingat minum', mode: 'rule', description: 'Tiap 1 sampai 3 jam sesuai profil makan, dilewati bila baru minum', trigger: () => ({ type: 'schedule', cron: EVERY_TICK }), run: water },
 ];
 export const systemByKey = new Map(SYSTEM_AUTOMATIONS.map((d) => [d.key, d]));

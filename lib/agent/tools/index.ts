@@ -5,11 +5,12 @@ import { automationTools } from './automation';
 import { calendarTools } from './calendar';
 import { englishTools } from './english';
 import { financeTools } from './finance';
+import { nutritionTools } from './nutrition';
 import { receiptTools } from './receipt';
 import { researchTools } from './research';
 import type { AnyTool } from './types';
 
-export const TOOLS: AnyTool[] = [...financeTools, ...academicTools, ...researchTools, ...calendarTools, ...receiptTools, ...englishTools, ...automationTools];
+export const TOOLS: AnyTool[] = [...financeTools, ...academicTools, ...researchTools, ...calendarTools, ...receiptTools, ...englishTools, ...automationTools, ...nutritionTools];
 export const TOOL_MAP: ReadonlyMap<string, AnyTool> = new Map(TOOLS.map((t) => [t.name, t]));
 
 export function getTool(name: string): AnyTool | null {

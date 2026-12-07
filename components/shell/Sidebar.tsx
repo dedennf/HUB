@@ -1,5 +1,5 @@
 'use client';
-import { CalendarDays, FlaskConical, GraduationCap, Home, Languages, Settings, Wallet, Zap } from 'lucide-react';
+import { CalendarDays, FlaskConical, GraduationCap, Home, Languages, Settings, Utensils, Wallet, Zap } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { KompasLogo } from '@/components/ui/KompasMark';
@@ -11,6 +11,7 @@ const ITEMS = [
   { href: '/riset', label: 'Riset', icon: FlaskConical },
   { href: '/kalender', label: 'Kalender', icon: CalendarDays },
   { href: '/bahasa', label: 'Belajar', icon: Languages },
+  { href: '/makan', label: 'Makan', icon: Utensils },
   { href: '/otomasi', label: 'Otomasi', icon: Zap },
   { href: '/pengaturan', label: 'Pengaturan', icon: Settings, also: ['/saya'] },
 ];
