@@ -146,6 +146,34 @@ Memakai sistem push yang sudah ada (service worker dan otomasi pg_cron). Semua b
 - Tidak memakai Gemini: isi notifikasi diambil dari rencana dan total hari ini.
 - Pengingat masuk Tahap A (jendela puasa, minum air) dan Tahap D (waktu makan dari rencana).
 
+### 4.8 Diet tanpa lemas
+
+Tujuannya: kalau pemilik ingin menurunkan berat badan, defisitnya pelan dan kebutuhan pokok tetap terpenuhi, sehingga badan tidak lemas saat kuliah atau lapangan.
+
+**Mode target** di profil makan:
+
+| Mode | Energi | Protein |
+|---|---|---|
+| Pertahankan (bawaan) | AKG 2019 (2650 kkal untuk laki-laki 19 sampai 29 tahun) | AKG 2019 (65 g) |
+| Turun pelan | AKG dikurangi sekitar 500 sampai 600 kkal, tidak lebih | 1,2 sampai 1,6 g per kg berat badan |
+
+- Batas defisit mengikuti pedoman NICE CG189 yang memakai defisit sekitar 600 kkal per hari. Kompas tidak pernah mengusulkan rencana di bawah batas ini, dan Ra menolak membuat diet ekstrem.
+- Target protein lebih tinggi saat defisit mengikuti tinjauan Leidy dkk. (2015) di *American Journal of Clinical Nutrition*: asupan 1,2 sampai 1,6 g/kg/hari membantu menjaga massa otot dan rasa kenyang selama penurunan berat badan. Butuh berat badan di profil.
+
+**Lantai gizi** (dicek setiap hari dan setiap rencana makan):
+
+- Energi tidak di bawah target mode yang dipilih dikurangi 10%.
+- Protein, serat, dan air memenuhi target.
+- Zat gizi mikro yang sering kurang ikut dipantau dari TKPI: zat besi (AKG 2019 laki-laki 19 sampai 29 tahun: 9 mg), kalsium (1000 mg), vitamin C (90 mg). Ditampilkan sebagai "cukup" atau "kurang" mingguan, bukan angka harian yang bikin cemas.
+- Makan pertama setelah puasa disusun seimbang (karbohidrat, protein, sayur), bukan hanya minuman manis.
+
+**Cek tenaga:**
+
+- Kartu kecil dua kali sehari (bawaan 10.00 dan 17.00): "Tenaga sekarang" dengan 5 pilihan, satu ketukan, tanpa Gemini.
+- Mingguan, Ra membandingkan hari yang terasa lemas dengan catatan hari itu (energi, protein, air, jam tidur bila ada) dan mengusulkan penyesuaian rencana, misalnya menambah protein di makan pertama atau memajukan pengingat minum.
+- **Hari berat** (lapangan, praktikum, olahraga) yang terdeteksi dari Kalender mendapat energi tambahan di rencana, dan Ra boleh mengusulkan jendela 14:10 untuk hari itu.
+- Bila pengguna mencatat pusing berat, gemetar, jantung berdebar, atau hampir pingsan, Kompas menyarankan berhenti puasa hari itu, makan dan minum, lalu ke tenaga kesehatan bila berulang. Kompas tidak mendiagnosis.
+
 ## 5. Ra: tool baru di `lib/agent/tools/nutrition.ts`
 
 | Tool | Jenis | Isi |
@@ -272,4 +300,6 @@ Contoh UI (data ilustrasi) ada di kanvas desain Artifact "Kompas Makan & Puasa":
 - Kementerian Kesehatan RI. *Tabel Komposisi Pangan Indonesia*. https://www.panganku.org
 - World Health Organization. (2015). *Guideline: Sugars intake for adults and children*. https://www.who.int/publications/i/item/9789241549028
 - Lowe, D. A., Wu, N., Rohdin-Bibby, L., dkk. (2020). Effects of time-restricted eating on weight loss and other metabolic parameters: The TREAT randomized clinical trial. *JAMA Internal Medicine, 180*(11), 1491–1499. https://doi.org/10.1001/jamainternmed.2020.4153
+- Leidy, H. J., Clifton, P. M., Astrup, A., dkk. (2015). The role of protein in weight loss and maintenance. *American Journal of Clinical Nutrition, 101*(6), 1320S–1329S. https://doi.org/10.3945/ajcn.114.084038
+- National Institute for Health and Care Excellence. (2014). *Obesity: Identification, assessment and management* (Clinical guideline CG189). https://www.nice.org.uk/guidance/cg189
 - Liu, D., Huang, Y., Huang, C., dkk. (2022). Calorie restriction with or without time-restricted eating in weight loss. *New England Journal of Medicine, 386*(16), 1495–1504. https://doi.org/10.1056/NEJMoa2114833
