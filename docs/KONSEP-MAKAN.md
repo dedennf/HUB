@@ -1,6 +1,6 @@
 # KONSEP-MAKAN.md · Modul Makan & Puasa
 
-**Status: Draf konsep (2026-12-07), belum disetujui pemilik.** Belum ada kode, migrasi, atau UI yang dibuat. Setelah pemilik menjawab Bagian 10, konsep ini dipindah ke `docs/ROADMAP.md` sebagai fase sendiri dan dicatat di `docs/DECISIONS.md`.
+**Status: Draf konsep (2026-12-07), jawaban pemilik sudah masuk (Bagian 10).** Belum ada kode, migrasi, atau UI yang dibuat. Setelah pemilik menjawab Bagian 10, konsep ini dipindah ke `docs/ROADMAP.md` sebagai fase sendiri dan dicatat di `docs/DECISIONS.md`.
 
 ---
 
@@ -94,7 +94,7 @@ Transaksi: Rp28.000 · Makan & minum · GoPay      [Ubah porsi] [Setujui] [Tolak
 Ini bagian yang membedakan Kompas dari aplikasi diet biasa.
 
 - **Satu catatan, dua isi.** Catatan makan menyimpan `transaction_id`. Kalau makan dibeli, transaksi kategori `o_makan` dibuat di kartu yang sama. Kalau masak sendiri atau ditraktir, transaksi tidak dibuat.
-- **Struk lama bisa ditautkan.** Transaksi `o_makan` yang belum punya catatan makan muncul sebagai saran "Kemarin Rp22.000 di Warteg Bahari, mau dicatat isinya" (tanpa paksaan).
+- **Struk lama bisa ditautkan.** Transaksi `o_makan` yang belum punya catatan makan muncul sebagai saran "Kemarin Rp22.000 di Warteg dekat kampus, mau dicatat isinya" (tanpa paksaan).
 - **Wawasan biaya gizi**, dihitung dari data sendiri:
   - Rata-rata harga per makan dan per hari.
   - Rupiah per 10 g protein per tempat makan, untuk menemukan sumber protein termurah.
@@ -116,12 +116,12 @@ Ra menyusun rencana makan untuk 1 sampai 7 hari ke depan dengan batasan:
 Contoh tampilan untuk satu hari (angka ilustrasi, bukan hasil hitung):
 
 ```
-Senin 8 Des · jendela 11.00 sampai 19.00 · target 2650 kkal · anggaran Rp45.000
-11.00  Nasi, ayam bakar, tumis kangkung (Warteg Bahari, ±Rp18.000)   ±760 kkal · protein 32 g
-15.00  Pisang 2 buah + susu UHT tawar 250 mL (±Rp9.000)               ±330 kkal · protein 10 g · gula 30 g
-18.30  Nasi, pecel lele, tempe, lalapan (±Rp17.000)                    ±820 kkal · protein 35 g
+Selasa 8 Des · jendela 12.00 sampai 20.00 · target 2650 kkal · anggaran Rp45.000
+12.00  Nasi, ayam bakar, tumis kangkung (Warteg dekat kampus, ±Rp18.000)   ±760 kkal · protein 32 g
+16.00  Pisang 2 buah + susu UHT tawar 250 mL (±Rp9.000)               ±330 kkal · protein 10 g · gula 30 g
+19.30  Nasi, pecel lele, tempe, lalapan (±Rp17.000)                    ±820 kkal · protein 35 g
 Total ±1910 kkal · protein 77 g · gula 34 g · Rp44.000
-Kurang ±740 kkal: tambah porsi nasi atau camilan kacang di jam 15.00.
+Kurang ±740 kkal: tambah porsi nasi atau camilan kacang di jam 16.00.
 ```
 
 - Rencana diterima lewat kartu, lalu muncul di Beranda dan briefing pagi.
@@ -236,6 +236,17 @@ Setiap tahap satu branch dan satu pull request.
 4. **Foto makanan:** disimpan di Storage (berguna untuk riwayat, memakan kuota) atau dibuang setelah dibaca seperti screenshot tugas.
 5. **Seed TKPI:** dimasukkan ke database (pencarian cepat tanpa Gemini) atau Ra memperkirakan semuanya (lebih sederhana, kurang akurat).
 6. **Lokasi untuk jam imsak dan magrib**, bila puasa ibadah dipakai.
+
+### Jawaban pemilik (2026-12-07)
+
+1. Posisi di roadmap: **diserahkan ke agen**. Usulan: dikerjakan setelah Fase 9 selesai dan sebelum Fase 10, per tahap (A, B, C, D), karena tahap A dan B kecil dan langsung terpakai setiap hari.
+2. Protokol awal: **16:8, jendela makan 12.00 sampai 20.00**, puasa 20.00 sampai 12.00 keesokan harinya.
+3. Target harian: **AKG 2019, laki-laki, 22 tahun** (kelompok 19 sampai 29 tahun): 2650 kkal, protein 65 g, lemak 75 g, karbohidrat 430 g, serat 37 g, air 2500 mL.
+4. Foto makanan: **dibuang setelah dibaca**, sama seperti screenshot tugas (D-72). Yang tersimpan hanya catatan makannya.
+5. Data TKPI: pemilik belum memilih. Usulan agen: **dimasukkan ke database**, supaya pencarian bahan cepat, akurat, dan tidak memakai kuota Gemini. Bisa diubah sebelum Tahap B.
+6. Puasa ibadah: **belum dipakai**. Penghitung jam imsak dan magrib ditunda, protokol bawaan 16:8.
+
+Contoh UI (data ilustrasi) ada di kanvas desain Artifact "Kompas Makan & Puasa": Hari ini, Catat lewat Ra, Rencana makan, Riwayat dan biaya gizi.
 
 ## 11. Sumber
 
