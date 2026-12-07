@@ -46,7 +46,7 @@ export function ProfileForm({ v, waterHint }: { v: ProfileValues; waterHint: num
           <label className="flex min-h-11 items-start gap-3 py-1.5"><input type="radio" name="goal" value="maintain" defaultChecked={v.goal === 'maintain'} className="mt-1 h-5 w-5 accent-[var(--color-accent)]" />
             <span><span className="block text-[14px] font-semibold">Pertahankan</span><span className="block text-[12px] text-muted">Target energi dan protein sesuai AKG 2019.</span></span></label>
           <label className="flex min-h-11 items-start gap-3 py-1.5"><input type="radio" name="goal" value="lose_slow" defaultChecked={v.goal === 'lose_slow'} className="mt-1 h-5 w-5 accent-[var(--color-accent)]" />
-            <span><span className="block text-[14px] font-semibold">Turun pelan</span><span className="block text-[12px] text-muted">Energi dikurangi paling banyak 500 kkal, protein 1,2 sampai 1,6 g per kg berat badan. Dipakai mulai tahap catat gizi.</span></span></label>
+            <span><span className="block text-[14px] font-semibold">Turun pelan</span><span className="block text-[12px] text-muted">Energi dikurangi paling banyak 500 kkal, protein 1,2 sampai 1,6 g per kg berat badan. Dipakai di ringkasan gizi harian.</span></span></label>
         </fieldset>
         <label><span className="label">Target air sendiri (mL, kosongkan untuk AKG)</span>
           <input name="target_water_ml" inputMode="numeric" defaultValue={v.target_water_ml} placeholder={waterHint ? String(waterHint) : 'mis. 2500'} className="input" /></label>

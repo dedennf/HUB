@@ -3,7 +3,9 @@ import { revalidatePath } from 'next/cache';
 import { z } from 'zod';
 import { requireUser } from '@/lib/auth';
 import { eatEndFor } from '@/lib/nutrition/fasting';
-import { closeFast, getNutritionProfile, getOpenFast, insertFast, insertWater, targetHoursFor } from '@/lib/nutrition/store';
+import { mealTypeFor, NUTRIENTS, per100From, scaleNutrients, type Nutrients } from '@/lib/nutrition/meals';
+import { closeFast, getFood, getNutritionProfile, getOpenFast, insertFast, insertMeal, getMeal, insertWater, targetHoursFor } from '@/lib/nutrition/store';
+import { zonedParts } from '@/lib/time';
 import { createClient } from '@/lib/supabase/server';
 
 export type SaveState = { ok: boolean; message?: string };
@@ -107,4 +109,85 @@ export async function saveNutritionProfile(_prev: SaveState, formData: FormData)
   if (error) return { ok: false, message: `Gagal menyimpan: ${error.message}` };
   refresh();
   return { ok: true, message: v.fasting_enabled ? `Tersimpan. Jendela makan ${v.eat_start.replace(':', '.')} sampai ${v.eat_end.replace(':', '.')}.` : 'Tersimpan.' };
+}
+
+// ---------- Tahap B (D-77): catat cepat tanpa Gemini ----------
+
+/** Makan tercatat: puasa yang berjalan ikut diakhiri (ended_by 'meal'). */
+async function endFastByMeal(s: Awaited<ReturnType<typeof createClient>>, eatenAt: string) {
+  const open = await getOpenFast(s);
+  if (open && Date.parse(eatenAt) > Date.parse(open.started_at)) await closeFast(s, open.id, eatenAt, 'meal');
+}
+
+/** Ulangi satu catatan makan (mis. sarapan kemarin) dengan item dan angka yang sama, waktunya sekarang. */
+export async function repeatMealAction(formData: FormData): Promise<void> {
+  await requireUser();
+  const id = z.uuid().safeParse(formData.get('id'));
+  if (!id.success) return;
+  const s = await createClient();
+  const meal = await getMeal(s, id.data);
+  if (!meal?.items.length) return;
+  const now = new Date().toISOString();
+  const r = await insertMeal(s, { eaten_at: now, meal_type: mealTypeFor(zonedParts(now).time), source: 'repeat', note: meal.note },
+    meal.items.map(({ id, ...it }) => { void id; return it; }));
+  if (r.id) await endFastByMeal(s, now);
+  refresh();
+}
+
+export async function deleteMealAction(formData: FormData): Promise<void> {
+  await requireUser();
+  const id = z.uuid().safeParse(formData.get('id'));
+  if (!id.success) return;
+  await (await createClient()).from('meal_logs').delete().eq('id', id.data);
+  refresh();
+}
+
+/** Ketuk cepat dari katalog: satu sajian (atau kelipatannya) dicatat sekarang. */
+export async function logFoodAction(formData: FormData): Promise<void> {
+  await requireUser();
+  const p = z.object({ id: z.uuid(), servings: z.coerce.number().min(0.25).max(10).default(1) }).safeParse({ id: formData.get('id'), servings: formData.get('servings') ?? undefined });
+  if (!p.success) return;
+  const s = await createClient();
+  const food = await getFood(s, p.data.id);
+  if (!food) return;
+  const grams = Math.round(food.serving_g * p.data.servings * 10) / 10;
+  const now = new Date().toISOString();
+  const r = await insertMeal(s, { eaten_at: now, meal_type: mealTypeFor(zonedParts(now).time), source: 'catalog' },
+    [{ ...scaleNutrients(food, grams), name: food.name, grams, estimate: food.source === 'ai_estimate', food_id: food.id }]);
+  if (r.id) await endFastByMeal(s, now);
+  refresh();
+  revalidatePath('/makan/katalog');
+}
+
+const foodForm = z.object({
+  name: z.string().trim().min(1, 'Nama wajib diisi.').max(120),
+  brand: z.string().trim().max(80).transform((v) => v || null),
+  serving_label: z.string().trim().max(60).transform((v) => v || null),
+  serving_g: z.preprocess((v) => String(v ?? '').replace(',', '.'), z.coerce.number({ message: 'Isi berat takaran saji.' }).positive('Isi berat takaran saji.').max(5000)),
+  energy_kcal: z.preprocess((v) => String(v ?? '').replace(',', '.'), z.coerce.number({ message: 'Isi energi.' }).min(0).max(20_000)),
+  protein_g: optNum(0, 1000), fat_g: optNum(0, 1000), carb_g: optNum(0, 2000), fiber_g: optNum(0, 500), sugar_g: optNum(0, 1000), sodium_mg: optNum(0, 50_000),
+});
+
+/** Tambah ke katalog dari isian sendiri, misalnya menyalin tabel Informasi Nilai Gizi. Angka per takaran saji. */
+export async function saveFoodAction(_prev: SaveState, formData: FormData): Promise<SaveState> {
+  await requireUser();
+  const raw = Object.fromEntries(['name', 'brand', 'serving_label', 'serving_g', ...NUTRIENTS].map((k) => [k, formData.get(k) ?? '']));
+  const p = foodForm.safeParse(raw);
+  if (!p.success) return { ok: false, message: p.error.issues[0]?.message ?? 'Isian belum lengkap.' };
+  const { name, brand, serving_label, serving_g, ...perServing } = p.data;
+  const per100 = per100From(perServing as Nutrients, serving_g);
+  if (per100.energy_kcal > 1000) return { ok: false, message: 'Energi per 100 g lebih dari 1000 kkal. Cek lagi berat takaran sajinya.' };
+  const source = formData.get('source') === 'label' ? 'label' : 'manual';
+  const { error } = await (await createClient()).from('foods').insert({ name, brand, serving_label, serving_g, ...per100, source });
+  if (error) return { ok: false, message: error.code === '23505' ? 'Nama dan merek ini sudah ada di katalog.' : error.message };
+  revalidatePath('/makan/katalog');
+  return { ok: true, message: `${name} masuk katalog.` };
+}
+
+export async function deleteFoodAction(formData: FormData): Promise<void> {
+  await requireUser();
+  const id = z.uuid().safeParse(formData.get('id'));
+  if (!id.success) return;
+  await (await createClient()).from('foods').delete().eq('id', id.data);
+  revalidatePath('/makan/katalog');
 }

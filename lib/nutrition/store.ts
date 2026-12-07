@@ -1,7 +1,8 @@
-// Akses data modul Makan & Puasa (Tahap A). Dipakai halaman, server action, otomasi, dan tools Ra.
+// Akses data modul Makan & Puasa (Tahap A puasa dan air, Tahap B catat makan). Dipakai halaman, server action, otomasi, dan tools Ra.
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { addDays, zonedToIso } from '../time';
 import type { Sex } from './akg';
+import { NUTRIENTS, type MealItem, type MealType, type Nutrients } from './meals';
 import { scheduledFastHours, type FastingProfile, type OpenSession } from './fasting';
 
 export type NutritionProfile = FastingProfile & {
@@ -57,4 +58,92 @@ export async function closeFast(db: Db, id: string, ended_at: string, ended_by: 
 export async function insertWater(db: Db, ml: number, source: 'manual' | 'push' | 'agent', drank_at?: string): Promise<{ id?: string; error?: string }> {
   const { data, error } = await db.from('water_logs').insert({ ml, source, ...(drank_at ? { drank_at } : {}) }).select('id').single();
   return error ? { error: error.message } : { id: data.id as string };
+}
+
+// ---------- Tahap B: katalog pribadi dan catatan makan (D-77) ----------
+
+export type Food = Nutrients & {
+  id: string; name: string; brand: string | null; serving_label: string | null; serving_g: number;
+  source: 'label' | 'manual' | 'ai_estimate' | 'tkpi'; use_count: number;
+};
+export type MealLog = { id: string; eaten_at: string; meal_type: MealType; source: string; note: string | null; items: (MealItem & { id: string; food_id: string | null })[] };
+
+const FOOD_COLS: string = `id,name,brand,serving_label,serving_g,source,use_count,${NUTRIENTS.join(',')}`;
+const ITEM_COLS: string = `id,food_id,name,grams,estimate,${NUTRIENTS.join(',')}`;
+const MEAL_COLS: string = `id,eaten_at,meal_type,source,note,meal_log_items(${ITEM_COLS})`;
+
+/** Supabase mengembalikan numeric sebagai string: ubah kolom gizi menjadi angka, null tetap null. */
+function nums<T extends Record<string, unknown>>(r: T, keys: readonly string[]): T {
+  const out: Record<string, unknown> = { ...r };
+  for (const k of keys) out[k] = r[k] == null ? null : Number(r[k]);
+  return out as T;
+}
+const toFood = (r: unknown) => nums(r as Record<string, unknown>, [...NUTRIENTS, 'serving_g']) as unknown as Food;
+
+export async function listFoods(db: Db, limit = 200): Promise<Food[]> {
+  const { data, error } = await db.from('foods').select(FOOD_COLS).order('use_count', { ascending: false }).order('name').limit(limit);
+  if (error) throw new Error(`Gagal memuat katalog: ${error.message}`);
+  return (data ?? []).map(toFood);
+}
+
+export async function getFood(db: Db, id: string): Promise<Food | null> {
+  const { data } = await db.from('foods').select(FOOD_COLS).eq('id', id).maybeSingle();
+  return data ? toFood(data) : null;
+}
+
+/** Cari di katalog pribadi: nama atau merek mengandung semua kata kunci. Yang paling sering dipakai lebih dulu. */
+export async function searchFoods(db: Db, query: string, limit = 8): Promise<Food[]> {
+  const words = query.toLowerCase().replace(/[%_,().:*"\\]/g, ' ').split(/\s+/).filter((w) => w.length >= 2).slice(0, 4);
+  if (!words.length) return [];
+  // kata terpanjang disaring di database, sisanya di sini (filter or berulang tidak didukung PostgREST)
+  const [first] = [...words].sort((a, b) => b.length - a.length);
+  const { data } = await db.from('foods').select(FOOD_COLS).or(`name.ilike.*${first}*,brand.ilike.*${first}*`)
+    .order('use_count', { ascending: false }).limit(50);
+  return (data ?? []).map(toFood)
+    .filter((f) => words.every((w) => `${f.name} ${f.brand ?? ''}`.toLowerCase().includes(w)))
+    .slice(0, limit);
+}
+
+function toMeal(m: unknown): MealLog {
+  const { meal_log_items, ...rest } = m as Record<string, unknown> & { meal_log_items: Record<string, unknown>[] };
+  return { ...(rest as Omit<MealLog, 'items'>), items: (meal_log_items ?? []).map((i) => nums(i, [...NUTRIENTS, 'grams']) as unknown as MealLog['items'][number]) };
+}
+
+export async function getMeal(db: Db, id: string): Promise<MealLog | null> {
+  const { data } = await db.from('meal_logs').select(MEAL_COLS).eq('id', id).maybeSingle();
+  return data ? toMeal(data) : null;
+}
+
+export async function mealsBetween(db: Db, fromIso: string, toIso: string): Promise<MealLog[]> {
+  const { data, error } = await db.from('meal_logs').select(MEAL_COLS)
+    .gte('eaten_at', fromIso).lt('eaten_at', toIso).order('eaten_at', { ascending: true });
+  if (error) throw new Error(`Gagal memuat catatan makan: ${error.message}`);
+  return (data ?? []).map(toMeal);
+}
+
+export const mealsOn = (db: Db, date: string) => mealsBetween(db, zonedToIso(date), zonedToIso(addDays(date, 1)));
+
+export type NewMealItem = Nutrients & { name: string; grams: number; estimate: boolean; food_id?: string | null };
+
+/** Simpan satu catatan makan beserta itemnya. Bila item gagal, catatan dihapus lagi supaya tidak ada catatan kosong. */
+export async function insertMeal(db: Db, meal: { eaten_at: string; meal_type: MealType; source: 'manual' | 'agent' | 'repeat' | 'catalog'; note?: string | null }, items: NewMealItem[]): Promise<{ id?: string; error?: string }> {
+  if (!items.length) return { error: 'Catatan makan butuh minimal satu item.' };
+  const { data, error } = await db.from('meal_logs').insert({ ...meal, note: meal.note ?? null }).select('id').single();
+  if (error || !data) return { error: error?.message ?? 'Gagal menyimpan catatan makan.' };
+  const rows = items.map((it) => ({ ...it, food_id: it.food_id ?? null, meal_log_id: data.id }));
+  const res = await db.from('meal_log_items').insert(rows);
+  if (res.error) {
+    await db.from('meal_logs').delete().eq('id', data.id);
+    return { error: res.error.message };
+  }
+  const foodIds = [...new Set(items.map((i) => i.food_id).filter((x): x is string => !!x))];
+  if (foodIds.length) await bumpFoods(db, foodIds);
+  return { id: data.id as string };
+}
+
+/** Naikkan hitungan pakai katalog supaya yang sering dimakan muncul paling atas. Gagal di sini tidak membatalkan catatan. */
+async function bumpFoods(db: Db, ids: string[]) {
+  const { data } = await db.from('foods').select('id,use_count').in('id', ids);
+  const now = new Date().toISOString();
+  await Promise.all((data ?? []).map((f) => db.from('foods').update({ use_count: Number(f.use_count) + 1, last_used_at: now }).eq('id', f.id)));
 }
