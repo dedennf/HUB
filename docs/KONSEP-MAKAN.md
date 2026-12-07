@@ -316,7 +316,7 @@ Contoh UI (data ilustrasi) ada di kanvas desain Artifact "Kompas Makan & Puasa":
 - Kementerian Kesehatan RI. *Tabel Komposisi Pangan Indonesia*. https://www.panganku.org
 - World Health Organization. (2015). *Guideline: Sugars intake for adults and children*. https://www.who.int/publications/i/item/9789241549028
 - Stigler, G. J. (1945). The cost of subsistence. *Journal of Farm Economics, 27*(2), 303–314. https://doi.org/10.2307/1231810
-- Kementerian Kesehatan RI. *Isi Piringku*. Pedoman porsi makan sekali makan, bagian dari Pedoman Gizi Seimbang (Permenkes No. 41 Tahun 2014).
+- Kementerian Kesehatan RI. *Isi Piringku*. Panduan porsi sekali makan dari Kemenkes yang mengacu pada Pedoman Gizi Seimbang (Permenkes No. 41 Tahun 2014).
 - Lowe, D. A., Wu, N., Rohdin-Bibby, L., dkk. (2020). Effects of time-restricted eating on weight loss and other metabolic parameters: The TREAT randomized clinical trial. *JAMA Internal Medicine, 180*(11), 1491–1499. https://doi.org/10.1001/jamainternmed.2020.4153
 - Leidy, H. J., Clifton, P. M., Astrup, A., dkk. (2015). The role of protein in weight loss and maintenance. *American Journal of Clinical Nutrition, 101*(6), 1320S–1329S. https://doi.org/10.3945/ajcn.114.084038
 - National Institute for Health and Care Excellence. (2025). *Overweight and obesity management* (NICE guideline NG246). https://www.nice.org.uk/guidance/ng246
