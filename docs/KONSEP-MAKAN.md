@@ -104,7 +104,22 @@ Ini bagian yang membedakan Kompas dari aplikasi diet biasa.
 
 ### 4.6 Rencana makan harian
 
-Ra menyusun rencana makan untuk 1 sampai 7 hari ke depan dengan batasan:
+Rencana makan untuk 1 sampai 7 hari ke depan disusun oleh **mesin rencana tanpa Gemini** (`lib/nutrition/planner.ts`). Gemini hanya dipakai bila pengguna meminta lewat chat Ra (lihat bawah).
+
+**Cara kerja mesin rencana.** Ini versi kecil dari "diet problem" klasik (Stigler, 1945): memilih kombinasi makanan yang memenuhi kebutuhan gizi dengan biaya serendah mungkin.
+
+1. **Kandidat menu** diambil dari data sendiri: kombinasi makanan yang pernah dicatat (satu catatan makan = satu kandidat), item katalog pribadi, dan kombinasi dasar dari TKPI berpola Isi Piringku Kemenkes (makanan pokok, lauk, sayur, buah).
+2. **Harga** diambil dari median harga yang pernah dibayar di tempat itu (transaksi tertaut). Kandidat tanpa data harga ditandai "harga belum diketahui", tidak dikarang.
+3. **Penyaringan:** buang yang melanggar pantangan, di luar jendela makan, atau sudah muncul dalam 2 hari terakhir (supaya bervariasi).
+4. **Penilaian:** setiap susunan harian diberi skor dari jarak ke target energi dan protein, pelanggaran batas gula, natrium, dan lemak (penalti berat), lantai gizi (4.8), biaya terhadap anggaran, dan kecocokan dengan jadwal Kalender.
+5. **Pencarian:** greedy per slot makan lalu perbaikan lokal (tukar satu item, hitung ulang skor) sampai tidak membaik. Untuk ukuran data pribadi (puluhan sampai ratusan kandidat) ini selesai dalam milidetik di server, tanpa token.
+6. **Kalimat penjelasan** ("Kemarin gula lewat batas, minuman hari ini tanpa gula tambahan") dibuat dari templat berdasarkan alasan skor, bukan oleh model.
+
+Kelebihannya: angka gizi dan harga selalu dari database (tidak ada angka karangan), hasilnya bisa diuji otomatis dengan unit test, gratis, dan tetap jalan saat Gemini offline atau kuota habis.
+
+Keterbatasannya: mesin hanya bisa menyarankan makanan yang sudah dikenal Kompas. Di minggu-minggu awal, saat katalog masih sedikit, rencana akan lebih sering berisi kombinasi dasar TKPI dan menu yang berulang. Tombol "Ide menu baru" menyerahkan permintaan ke Ra (Gemini) untuk mengusulkan makanan baru, yang setelah disetujui masuk katalog.
+
+**Batasan yang dipenuhi setiap rencana:**
 
 1. Hanya di dalam jendela makan dari protokol puasa aktif.
 2. Mendekati target energi dan protein, tidak melewati batas gula, natrium, lemak.
@@ -186,7 +201,7 @@ Tujuannya: kalau pemilik ingin menurunkan berat badan, defisitnya pelan dan kebu
 | `save_food` | tulis (usulan) | simpan item atau label kemasan ke katalog pribadi |
 | `start_fast` / `end_fast` | tulis (usulan) | mulai atau akhiri sesi puasa |
 | `set_fasting_protocol` | tulis (usulan) | ganti protokol |
-| `plan_meals` | tulis (usulan) | rencana 1 sampai 7 hari |
+| `plan_meals` | tulis (usulan) | memanggil mesin rencana tanpa Gemini, Ra hanya meneruskan parameter dari chat (tanggal, anggaran, pantangan tambahan) |
 | `swap_planned_meal` | tulis (usulan) | tukar satu item rencana |
 
 `log_meal` yang membawa transaksi memakai jalur `add_transaction` yang sudah ada di dalam satu kartu, supaya saldo tetap konsisten dan bisa di-undo bersama.
@@ -258,7 +273,8 @@ tkpi_foods              (kode, nama, kelompok, per 100 g: energi, protein, lemak
 | Ketuk cepat, ulangi makan, air putih, item dari katalog | 0 |
 | Ketik atau ucap | 1 |
 | Foto makanan atau label tanpa pesan | 2 (cek struk lalu Ra, seperti D-72). Dengan pesan dulu: 1 |
-| Rencana makan 7 hari | 1 sampai 2 |
+| Rencana makan 1 sampai 7 hari (mesin rencana) | 0 |
+| Minta ide menu baru atau ubah rencana lewat chat Ra | 1 |
 
 Semuanya tercatat di meteran Gemini (D-68) dengan fitur baru `nutrition` dan tunduk pada batas harian.
 
@@ -299,6 +315,8 @@ Contoh UI (data ilustrasi) ada di kanvas desain Artifact "Kompas Makan & Puasa":
 - Kementerian Kesehatan RI. (2013). *Peraturan Menteri Kesehatan Nomor 30 Tahun 2013 tentang Pencantuman Informasi Kandungan Gula, Garam, dan Lemak serta Pesan Kesehatan untuk Pangan Olahan dan Pangan Siap Saji*. https://peraturan.bpk.go.id/Details/172111/permenkes-no-30-tahun-2013
 - Kementerian Kesehatan RI. *Tabel Komposisi Pangan Indonesia*. https://www.panganku.org
 - World Health Organization. (2015). *Guideline: Sugars intake for adults and children*. https://www.who.int/publications/i/item/9789241549028
+- Stigler, G. J. (1945). The cost of subsistence. *Journal of Farm Economics, 27*(2), 303–314. https://doi.org/10.2307/1231810
+- Kementerian Kesehatan RI. *Isi Piringku*. Pedoman porsi makan sekali makan, bagian dari Pedoman Gizi Seimbang (Permenkes No. 41 Tahun 2014).
 - Lowe, D. A., Wu, N., Rohdin-Bibby, L., dkk. (2020). Effects of time-restricted eating on weight loss and other metabolic parameters: The TREAT randomized clinical trial. *JAMA Internal Medicine, 180*(11), 1491–1499. https://doi.org/10.1001/jamainternmed.2020.4153
 - Leidy, H. J., Clifton, P. M., Astrup, A., dkk. (2015). The role of protein in weight loss and maintenance. *American Journal of Clinical Nutrition, 101*(6), 1320S–1329S. https://doi.org/10.3945/ajcn.114.084038
 - National Institute for Health and Care Excellence. (2025). *Overweight and obesity management* (NICE guideline NG246). https://www.nice.org.uk/guidance/ng246
