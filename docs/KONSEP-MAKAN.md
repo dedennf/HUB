@@ -53,7 +53,7 @@ Angka AKG adalah rata-rata kelompok dengan berat dan tinggi badan acuan. Penggun
 - Pilihan **puasa ibadah** (Ramadan, Senin-Kamis): jendela makan dari magrib sampai imsak. Jam imsak dan magrib dihitung di perangkat untuk lokasi yang dipilih pengguna (default Bandung), tanpa API luar.
 - **Kartu pengatur waktu** di Beranda: cincin progres "Puasa 13 j 20 m dari 16 j" atau "Jendela makan tutup 2 j lagi".
 - Mulai dan selesai bisa ditekan manual. **Catatan makan pertama** di luar jendela otomatis mengakhiri puasa (dengan konfirmasi), supaya tidak perlu dua kali tekan.
-- Pengingat push (memakai sistem push yang sudah ada): "Jendela makan dibuka", "Satu jam lagi jendela ditutup". Menghormati jam tenang.
+- Pengingat push untuk jendela puasa, waktu makan, dan minum air. Rinciannya di 4.7.
 - Riwayat: puasa yang selesai, panjang rata-rata per minggu. Tidak ada streak yang reset menjadi nol.
 
 ### 4.3 Catat makan dan minum
@@ -128,6 +128,23 @@ Kurang ±740 kkal: tambah porsi nasi atau camilan kacang di jam 16.00.
 - Satu ketukan "Sudah makan sesuai rencana" langsung mengisi catatan makan dan transaksinya.
 - **Daftar belanja** mingguan untuk menu masak sendiri, dengan perkiraan biaya dari riwayat belanja.
 - Setiap item rencana bisa ditukar ("ganti yang lebih murah", "ganti yang tanpa gorengan").
+
+### 4.7 Pengingat makan dan minum
+
+Memakai sistem push yang sudah ada (service worker dan otomasi pg_cron). Semua bisa dimatikan satu per satu di halaman **Makan & puasa → Pengingat**.
+
+| Pengingat | Waktu bawaan | Isi |
+|---|---|---|
+| Jendela makan dibuka | 12.00 | puasa selesai, menu siang dari rencana |
+| Sebelum jendela tutup | 19.00 (1 jam sebelum 20.00) | muncul hanya bila makan malam belum dicatat, beserta sisa energi hari ini |
+| Waktu makan | jam tiap menu di rencana | nama menu dan perkiraan harga |
+| Belum dicatat | 45 menit setelah jam menu | hanya bila belum ada catatan makan di sekitar jam itu |
+| Minum air | tiap 2 jam, 07.00 sampai 22.00, termasuk saat puasa | jumlah air hari ini terhadap target. Dilewati bila ada catatan minum dalam 60 menit terakhir |
+
+- Tombol aksi di notifikasi: "Sudah makan", "Tunda 15 menit", "+250 mL", "Catat sekarang". "Sudah makan" dan "+250 mL" langsung menyimpan catatan karena pengguna sendiri yang menekan, sama seperti ketuk cepat di app. Di iPhone tombol aksi bisa tidak muncul, jadi ketuk notifikasi membuka halaman yang sesuai.
+- Pengingat ditahan selama jam tenang (`quiet_hours` di pengaturan) dan tidak dikirim menyusul.
+- Tidak memakai Gemini: isi notifikasi diambil dari rencana dan total hari ini.
+- Pengingat masuk Tahap A (jendela puasa, minum air) dan Tahap D (waktu makan dari rencana).
 
 ## 5. Ra: tool baru di `lib/agent/tools/nutrition.ts`
 
@@ -221,7 +238,7 @@ Semuanya tercatat di meteran Gemini (D-68) dengan fitur baru `nutrition` dan tun
 
 | Tahap | Isi | Bisa dipakai tanpa tahap berikutnya |
 |---|---|---|
-| A · Puasa | profil, protokol, sesi, pengatur waktu Beranda, pengingat push | ya |
+| A · Puasa | profil, protokol, sesi, pengatur waktu Beranda, pengingat jendela puasa dan minum air | ya |
 | B · Catat gizi | `foods`, `meal_logs`, katalog pribadi, seed TKPI, ringkasan harian, tool Ra baca/tulis, foto makanan dan label | ya |
 | C · Sambung uang | `transaction_id`, kartu gabungan, struk pesan antar, wawasan biaya gizi | ya |
 | D · Rencana makan | `meal_plans`, `plan_meals`, daftar belanja, briefing pagi | butuh B dan C |
@@ -246,7 +263,7 @@ Setiap tahap satu branch dan satu pull request.
 5. Data TKPI: pemilik belum memilih. Usulan agen: **dimasukkan ke database**, supaya pencarian bahan cepat, akurat, dan tidak memakai kuota Gemini. Bisa diubah sebelum Tahap B.
 6. Puasa ibadah: **belum dipakai**. Penghitung jam imsak dan magrib ditunda, protokol bawaan 16:8.
 
-Contoh UI (data ilustrasi) ada di kanvas desain Artifact "Kompas Makan & Puasa": Hari ini, Catat lewat Ra, Rencana makan, Riwayat dan biaya gizi.
+Contoh UI (data ilustrasi) ada di kanvas desain Artifact "Kompas Makan & Puasa": Hari ini, Catat lewat Ra, Rencana makan, Riwayat dan biaya gizi, Pengingat makan dan minum.
 
 ## 11. Sumber
 
