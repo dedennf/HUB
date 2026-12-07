@@ -155,9 +155,9 @@ Tujuannya: kalau pemilik ingin menurunkan berat badan, defisitnya pelan dan kebu
 | Mode | Energi | Protein |
 |---|---|---|
 | Pertahankan (bawaan) | AKG 2019 (2650 kkal untuk laki-laki 19 sampai 29 tahun) | AKG 2019 (65 g) |
-| Turun pelan | AKG dikurangi sekitar 500 sampai 600 kkal, tidak lebih | 1,2 sampai 1,6 g per kg berat badan |
+| Turun pelan | AKG dikurangi paling banyak 500 kkal | 1,2 sampai 1,6 g per kg berat badan |
 
-- Batas defisit mengikuti pedoman NICE CG189 yang memakai defisit sekitar 600 kkal per hari. Kompas tidak pernah mengusulkan rencana di bawah batas ini, dan Ra menolak membuat diet ekstrem.
+- Batas defisit 500 kkal adalah pilihan desain Kompas yang sengaja hati-hati, bukan angka resmi. Pedoman lama NICE CG189 (2014) menyebut defisit sekitar 600 kkal, tetapi pedoman itu sudah diganti NICE NG246 (2025) dan angkanya belum diperiksa ulang di pedoman baru. Kompas tidak pernah mengusulkan rencana di bawah batas ini, dan Ra menolak membuat diet ekstrem.
 - Target protein lebih tinggi saat defisit mengikuti tinjauan Leidy dkk. (2015) di *American Journal of Clinical Nutrition*: asupan 1,2 sampai 1,6 g/kg/hari membantu menjaga massa otot dan rasa kenyang selama penurunan berat badan. Butuh berat badan di profil.
 
 **Lantai gizi** (dicek setiap hari dan setiap rencana makan):
@@ -301,5 +301,5 @@ Contoh UI (data ilustrasi) ada di kanvas desain Artifact "Kompas Makan & Puasa":
 - World Health Organization. (2015). *Guideline: Sugars intake for adults and children*. https://www.who.int/publications/i/item/9789241549028
 - Lowe, D. A., Wu, N., Rohdin-Bibby, L., dkk. (2020). Effects of time-restricted eating on weight loss and other metabolic parameters: The TREAT randomized clinical trial. *JAMA Internal Medicine, 180*(11), 1491–1499. https://doi.org/10.1001/jamainternmed.2020.4153
 - Leidy, H. J., Clifton, P. M., Astrup, A., dkk. (2015). The role of protein in weight loss and maintenance. *American Journal of Clinical Nutrition, 101*(6), 1320S–1329S. https://doi.org/10.3945/ajcn.114.084038
-- National Institute for Health and Care Excellence. (2014). *Obesity: Identification, assessment and management* (Clinical guideline CG189). https://www.nice.org.uk/guidance/cg189
+- National Institute for Health and Care Excellence. (2025). *Overweight and obesity management* (NICE guideline NG246). https://www.nice.org.uk/guidance/ng246
 - Liu, D., Huang, Y., Huang, C., dkk. (2022). Calorie restriction with or without time-restricted eating in weight loss. *New England Journal of Medicine, 386*(16), 1495–1504. https://doi.org/10.1056/NEJMoa2114833
