@@ -111,6 +111,43 @@ begin
   end;
 end $$;
 
+-- Makan & Puasa (0025): satu sesi puasa terbuka, urutan waktu, RLS antarpengguna, kategori notifikasi, pemulihan.
+reset role;
+set role authenticated;
+select set_config('request.jwt.claim.sub', '22222222-2222-2222-2222-222222222222', false);
+do $$
+declare r jsonb;
+begin
+  insert into public.nutrition_profiles (sex, birth_date, fasting_enabled) values ('male', '2004-05-10', true);
+  insert into public.fasting_sessions (started_at, target_hours, started_by) values ('2026-12-06T13:00:00Z', 16, 'schedule');
+  begin
+    insert into public.fasting_sessions (started_at, target_hours) values ('2026-12-06T14:00:00Z', 16);
+    raise exception 'dua sesi puasa terbuka seharusnya ditolak';
+  exception when unique_violation then null; end;
+  begin
+    update public.fasting_sessions set ended_at = '2026-12-06T12:00:00Z', ended_by = 'manual' where ended_at is null;
+    raise exception 'akhir puasa sebelum mulai seharusnya ditolak';
+  exception when check_violation then null; end;
+  update public.fasting_sessions set ended_at = '2026-12-07T05:00:00Z', ended_by = 'manual' where ended_at is null;
+  insert into public.water_logs (ml) values (250);
+  begin
+    insert into public.water_logs (ml) values (0);
+    raise exception 'air 0 mL seharusnya ditolak';
+  exception when check_violation then null; end;
+  insert into public.notifications (title, category, actions) values ('Waktunya minum', 'nutrition', '[{"action":"water_250","title":"+250 mL"}]');
+  r := public.restore_kompas_backup(jsonb_build_object('tables', jsonb_build_object(
+    'water_logs', jsonb_build_array(jsonb_build_object('id', 'cccccccc-0000-0000-0000-0000000000d1', 'ml', 500, 'drank_at', '2026-12-01T01:00:00Z')),
+    'nutrition_profiles', jsonb_build_array(jsonb_build_object('id', 'cccccccc-0000-0000-0000-0000000000d2', 'sex', 'female')))));
+  if (r ->> 'water_logs')::int <> 1 or (r ->> 'nutrition_profiles')::int <> 0 then raise exception 'pemulihan makan salah: %', r; end if;
+  if (select sex from public.nutrition_profiles) <> 'male' then raise exception 'profil makan yang ada tertimpa'; end if;
+end $$;
+select set_config('request.jwt.claim.sub', '11111111-1111-1111-1111-111111111111', false);
+do $$ begin
+  if exists (select 1 from public.fasting_sessions) or exists (select 1 from public.water_logs) or exists (select 1 from public.nutrition_profiles) then
+    raise exception 'RLS bocor: A melihat data makan B';
+  end if;
+end $$;
+
 -- anon tidak punya akses
 reset role;
 set role anon;

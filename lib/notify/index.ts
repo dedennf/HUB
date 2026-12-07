@@ -3,13 +3,16 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { deliverAfter, type Quiet } from '@/lib/automation/time';
 
-export type NotifyCategory = 'briefing' | 'recap' | 'deadline' | 'task' | 'bill' | 'budget' | 'anomaly' | 'english' | 'research' | 'automation';
+export type NotifyCategory = 'briefing' | 'recap' | 'deadline' | 'task' | 'bill' | 'budget' | 'anomaly' | 'english' | 'research' | 'automation' | 'nutrition';
+/** Tombol di notifikasi push (Android, desktop). Ditangani public/sw.js lewat `action`. */
+export type PushAction = { action: 'water_250' | 'end_fast'; title: string };
 export type NotificationInput = {
   title: string; body?: string; url?: string; category: NotifyCategory;
   /** Kunci unik per pengguna. Notifikasi dengan kunci yang sudah ada dilewati. */
   dedupe_key?: string;
   /** Waktu peristiwa (mis. tenggat). Bila jatuh di dalam jam tenang, notifikasi tetap dikirim langsung. */
   event_at?: Date | null;
+  actions?: PushAction[];
 };
 
 /** Simpan notifikasi. Kembalikan true bila baru, false bila duplikat. */
@@ -17,7 +20,7 @@ export async function createNotification(db: SupabaseClient, n: NotificationInpu
   const after = deliverAfter(now, quiet, n.event_at ?? null);
   const row = {
     title: n.title.slice(0, 120), body: n.body?.slice(0, 600) ?? null, url: n.url ?? '/', category: n.category,
-    dedupe_key: n.dedupe_key ?? null, deliver_after: after?.toISOString() ?? null,
+    dedupe_key: n.dedupe_key ?? null, deliver_after: after?.toISOString() ?? null, actions: n.actions?.length ? n.actions : null,
   };
   const { data, error } = n.dedupe_key
     ? await db.from('notifications').upsert(row, { onConflict: 'user_id,dedupe_key', ignoreDuplicates: true }).select('id')
@@ -30,7 +33,7 @@ export type PushSender = (sub: { endpoint: string; keys: Record<string, string> 
 
 /** Kirim notifikasi yang jatuh tempo ke semua perangkat. Langganan yang hilang (404/410) dihapus. */
 export async function deliverPending(db: SupabaseClient, now: Date, send: PushSender | null): Promise<{ sent: number; devices: number; removed: number; errors: string[] }> {
-  const { data: due } = await db.from('notifications').select('id,title,body,url,category,deliver_after')
+  const { data: due } = await db.from('notifications').select('id,title,body,url,category,deliver_after,actions')
     .is('sent_at', null).or(`deliver_after.is.null,deliver_after.lte.${now.toISOString()}`).order('created_at').limit(50);
   const list = due ?? [];
   if (!list.length) return { sent: 0, devices: 0, removed: 0, errors: [] };
@@ -40,7 +43,7 @@ export async function deliverPending(db: SupabaseClient, now: Date, send: PushSe
   for (const n of list) {
     for (const s of subs ?? []) {
       if (gone.has(s.id)) continue;
-      const r = await send!({ endpoint: s.endpoint, keys: s.keys as Record<string, string> }, JSON.stringify({ title: n.title, body: n.body ?? '', url: n.url ?? '/', tag: n.category }));
+      const r = await send!({ endpoint: s.endpoint, keys: s.keys as Record<string, string> }, JSON.stringify({ title: n.title, body: n.body ?? '', url: n.url ?? '/', tag: n.category, actions: n.actions ?? undefined }));
       if (r.gone) gone.add(s.id);
       else if (!r.ok && r.error) errors.push(r.error);
     }

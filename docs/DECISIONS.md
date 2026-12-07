@@ -857,3 +857,20 @@ Kelompok dipetakan dari jenis item kalender yang sudah ada:
 Acara (tabel `events`) belum punya kolom kategori sendiri, jadi filter belum bisa memilah antar-acara.
 
 Pilihan disimpan di `settings.calendar_hidden` (array kunci kelompok, nilai asing dibuang), jadi sama di semua perangkat. Filter berlaku untuk tampilan Agenda, Minggu, Bulan, kartu Hari ini, dan 14 hari ke depan. Bila Tugas disembunyikan, bagian Tugas dan titik tenggat di deretan minggu ikut hilang. Bila Riset disembunyikan, kartu progres riset ikut hilang. Beranda dan briefing tidak terpengaruh.
+
+## D-76 · Modul Makan & Puasa, Tahap A: puasa terjadwal, air minum, pengingat
+
+Konsep lengkap ada di `docs/KONSEP-MAKAN.md`. Tahap A sudah dibangun, dengan pilihan pemilik: 16:8, jendela makan 12.00 sampai 20.00, target AKG 2019 laki-laki 19 sampai 29 tahun, foto makanan dibuang (berlaku mulai Tahap B), puasa ibadah belum dipakai. Posisi di roadmap diserahkan ke agen: modul ini disisipkan sebelum Fase 10, satu tahap per pull request.
+
+Isi Tahap A:
+- Migrasi `0025_nutrition_fasting.sql`: `nutrition_profiles` (satu baris per pengguna), `fasting_sessions` (paling banyak satu sesi terbuka, dijaga unique index parsial), `water_logs`, kolom `notifications.actions`, kategori notifikasi `nutrition`, dan fungsi pemulihan cadangan yang mengenali tiga tabel baru.
+- Halaman `/makan` (kartu puasa, air minum, riwayat puasa, target harian) dan `/makan/pengaturan` (profil, jadwal puasa, pengingat). Dijangkau dari Saya, sidebar laptop, dan kartu puasa di Beranda. Navigasi bawah HP tidak diubah.
+- Dua otomasi bawaan baru: **Puasa terjadwal** (sesi dimulai otomatis saat jendela tutup, pengingat jendela buka dan satu jam sebelum tutup) dan **Pengingat minum** (tiap 1, 2, atau 3 jam, dilewati saat jam tenang atau bila baru minum dalam 60 menit). Keduanya disusun kode, tanpa Gemini.
+- Tombol di notifikasi: "+250 mL" dan "Akhiri puasa", ditangani `public/sw.js` lewat `POST /api/makan/aksi`. Ditekan pengguna sendiri, jadi langsung disimpan seperti ketuk cepat di app (tidak melanggar SPEC 6.3 karena bukan Ra yang mengubah data).
+- Tool Ra: `get_nutrition_today` (baca), `log_water`, `start_fast`, `end_fast` (tulis, lewat kartu konfirmasi).
+
+Penyimpangan dari konsep:
+- Tabel `fasting_protocols` tidak dibuat. Satu pengguna hanya punya satu jadwal aktif, jadi protokol dan jam jendela disimpan langsung di `nutrition_profiles`. Pola 5:2 dan puasa ibadah ditunda.
+- Tombol "Tunda 15 menit" dan "Sudah makan" belum ada. "Sudah makan" butuh catatan makan (Tahap B).
+- Tabel AKG hanya memuat kelompok 19 sampai 29 tahun, satu-satunya kelompok yang angkanya sudah diperiksa. Kelompok lain menampilkan ajakan mengisi target sendiri, bukan angka karangan.
+- Sesi puasa yang lupa diakhiri ditutup otomatis di jam buka jendela setelah targetnya tercapai: saat sesi terjadwal berikutnya akan dimulai (lebih dari 20 jam), atau setelah 36 jam.

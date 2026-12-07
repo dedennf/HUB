@@ -1,6 +1,6 @@
 # KONSEP-MAKAN.md · Modul Makan & Puasa
 
-**Status: Draf konsep (2026-12-07), jawaban pemilik sudah masuk (Bagian 10).** Belum ada kode, migrasi, atau UI yang dibuat. Setelah pemilik menjawab Bagian 10, konsep ini dipindah ke `docs/ROADMAP.md` sebagai fase sendiri dan dicatat di `docs/DECISIONS.md`.
+**Status: Disetujui pemilik (2026-12-07). Tahap A selesai (D-76), Tahap B sampai D belum.** Penyimpangan Tahap A dari rancangan di bawah dicatat di D-76. Belum ada kode, migrasi, atau UI yang dibuat. Setelah pemilik menjawab Bagian 10, konsep ini dipindah ke `docs/ROADMAP.md` sebagai fase sendiri dan dicatat di `docs/DECISIONS.md`.
 
 ---
 

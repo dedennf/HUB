@@ -11,6 +11,7 @@ const SPEC: Record<string, 'read' | 'write' | 'destructive'> = {
   read_receipt: 'read',
   save_vocab: 'write', get_due_reviews: 'read', grade_review: 'write', correct_writing: 'write', start_practice: 'read', explain_text: 'read', get_english_progress: 'read',
   list_automations: 'read', create_automation: 'write', toggle_automation: 'write', delete_automation: 'destructive', remember: 'write',
+  get_nutrition_today: 'read', log_water: 'write', start_fast: 'write', end_fast: 'write',
 };
 
 describe('registry tools', () => {

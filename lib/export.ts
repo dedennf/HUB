@@ -4,6 +4,7 @@ export const EXPORT_TABLES = [
   'semesters', 'courses', 'course_schedules', 'materials', 'tasks', 'task_work_slots', 'holidays',
   'research_projects', 'research_needs', 'research_targets', 'research_ideas', 'readings', 'supervisions',
   'events', 'settings', 'agent_memory', 'automations', 'vocab', 'vocab_reviews', 'writing_submissions', 'mistake_patterns', 'practice_sessions',
+  'nutrition_profiles', 'fasting_sessions', 'water_logs',
 ] as const;
 
 type Row = Record<string, unknown>;

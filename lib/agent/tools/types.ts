@@ -5,7 +5,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import type { z } from 'zod';
 
 export type Permission = 'read' | 'write' | 'destructive';
-export type ToolModule = 'finance' | 'academic' | 'research' | 'calendar' | 'receipt' | 'english' | 'automation';
+export type ToolModule = 'finance' | 'academic' | 'research' | 'calendar' | 'receipt' | 'english' | 'automation' | 'nutrition';
 
 export type ToolCtx = {
   db: SupabaseClient;
