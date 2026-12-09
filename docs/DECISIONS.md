@@ -985,3 +985,33 @@ Perilaku:
 - Privasi: keluar akun (`POST /auth/signout`) dan setiap kali halaman `/login` dibuka (termasuk karena sesi habis) menghapus seluruh salinan halaman. Patokannya halaman tujuan karena pengalihan navigasi tidak terbaca oleh service worker (respons `opaqueredirect`).
 
 Diuji dengan Chromium headless (server tiruan): halaman yang pernah dibuka tampil saat offline, halaman baru menampilkan halaman offline, dan salinan hilang setelah `/login` dibuka. Navigasi antarhalaman lewat `Link` saat offline mengandalkan Next.js yang beralih ke navigasi penuh ketika payload RSC gagal diambil, dan belum diuji di HP asli (masuk daftar uji perangkat SPEC 14).
+
+## D-83: Fase 10 Tahap A, kerangka skripsi dan peta jalan
+**Status: Diputuskan**
+
+Fase 10 dikerjakan dalam empat tahap: A kerangka dan peta jalan, B sesi menulis, C bimbingan jadi tugas dan tautan literatur ke bab, D tool Ra, kartu Beranda, dan otomasi.
+
+**Data (migrasi 0030).** Empat tabel menempel ke `research_projects`:
+- `thesis_chapters`: satu nomor bab per proyek.
+- `thesis_sections`: nomor boleh kosong untuk subbab bebas seperti dasar teori.
+- `thesis_milestones`: jenis sesuai ROADMAP.
+- `thesis_extras`: daftar periksa bagian pelengkap. ROADMAP hanya menyebut "daftar periksa", tabel sendiri dipilih supaya bisa ditambah dan dicentang seperti data lain.
+
+Aturan tambahannya:
+- RLS `owner_all` dan pemicu `thesis_same_owner`, karena induk (proyek atau bab) harus milik pengguna yang sama.
+- `last_touched_at` bab diisi pemicu database, bukan kode app. Bab tersentuh saat status, jumlah kata, judul, atau catatannya berubah, dan saat subbabnya ditambah, diubah, atau dihapus. Mengubah target kata tidak dihitung menyentuh.
+- `writing_sessions` dari ROADMAP sengaja ditunda ke Tahap B bersama fiturnya.
+- Keempat tabel ikut cadangan, ekspor, dan pemulihan.
+
+**Templat bukan hardcode di UI.** `lib/thesis/template.ts` menyimpan Bab I sampai V templat TA SPIG beserta subbabnya, lima tahapan alur TA (proposal, seminar proposal, pengambilan dan pengolahan data, sidang, revisi), dan tujuh bagian pelengkap.
+- Tombol "Pasang templat TA SPIG" menyalinnya menjadi baris biasa.
+- Aman diulang: bab bernomor sama dilewati, tahapan dan pelengkap hanya diisi bila masih kosong.
+- Tanggal tahapan sengaja kosong karena tanggal sidang 2027 diisi pemilik.
+
+**Halaman `/riset/skripsi`**, ditautkan dari Riset:
+- Kartu kemajuan. Persen tiap bab adalah rata-rata bobot status subbab: belum mulai 0, menulis 0,4, diperiksa dosen 0,7, revisi 0,8, disetujui 1. Persen keseluruhan adalah rata-rata semua bab.
+- Kartu hitung mundur ke tahapan terdekat yang bertanggal.
+- Papan bab: kartu per bab berisi status, persen, jumlah kata, dan hari sejak disentuh (kuning bila lebih dari 7 hari). Daftar subbab memakai pilihan status yang langsung tersimpan, plus isian cepat subbab baru.
+- Peta jalan dan bagian pelengkap berupa baris centang.
+- Ubah dan hapus lewat formulir generik `/catat/bab`, `subbab`, `tahapan`, dan `pelengkap`.
+- Semua aksi di halaman ini ditulis pengguna sendiri, jadi tidak lewat kartu konfirmasi Ra. Tool Ra untuk skripsi menyusul di Tahap D lewat registry seperti biasa.

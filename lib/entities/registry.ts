@@ -5,7 +5,7 @@ import { todayIso, zonedParts, zonedToIso } from '../time';
 import { f } from './fields';
 
 export type FieldType = 'text' | 'textarea' | 'money' | 'number' | 'range' | 'date' | 'time' | 'select' | 'checkbox' | 'tags' | 'url' | 'multiselect';
-export type OptionSource = 'courses' | 'accounts' | 'expenseCategories' | 'projects' | 'semesters' | 'researchTargets' | 'researchIdeas';
+export type OptionSource = 'courses' | 'accounts' | 'expenseCategories' | 'projects' | 'semesters' | 'researchTargets' | 'researchIdeas' | 'thesisChapters';
 export type FieldDef = {
   name: string;
   label: string;
@@ -64,6 +64,8 @@ const SUPERVISION_STATUS = opts([['open', 'Belum ditindaklanjuti'], ['done', 'Se
 const BILL_FREQ = opts([['monthly', 'Bulanan'], ['yearly', 'Tahunan'], ['once', 'Sekali bayar']]);
 const DEBT_DIR = opts([['receivable', 'Piutang (orang lain berutang padaku)'], ['payable', 'Utang (aku berutang)']]);
 const INSTRUMENT = opts([['reksa dana', 'Reksa dana'], ['saham', 'Saham'], ['emas', 'Emas'], ['obligasi atau SBN', 'Obligasi atau SBN'], ['kripto', 'Kripto'], ['deposito', 'Deposito'], ['lainnya', 'Lainnya']]);
+const THESIS_STATUS = opts([['not_started', 'Belum mulai'], ['drafting', 'Menulis'], ['review', 'Diperiksa dosen'], ['revising', 'Revisi'], ['approved', 'Disetujui']]);
+const MILESTONE_KIND = opts([['proposal', 'Proposal'], ['seminar_proposal', 'Seminar proposal'], ['ethics_permit', 'Izin penelitian'], ['fieldwork', 'Pengambilan data'], ['analysis', 'Pengolahan data'], ['seminar_result', 'Seminar hasil'], ['defense', 'Sidang'], ['revision', 'Revisi'], ['other', 'Lainnya']]);
 const CATEGORY_KIND = opts([['expense', 'Pengeluaran'], ['income', 'Pemasukan']]);
 
 const values = <T extends { value: string }[]>(o: T) => o.map((x) => x.value) as [string, ...string[]];
@@ -499,8 +501,91 @@ const category: EntityDef = {
   deleteNote: 'Transaksi di kategori ini tetap ada tanpa kategori.',
 };
 
+
+/* ================= Ruang Skripsi (D-83) ================= */
+
+const SK = '/riset/skripsi';
+const chapter: EntityDef = {
+  key: 'bab', table: 'thesis_chapters', label: 'Bab', noun: 'bab', back: SK, backLabel: 'Skripsi',
+  fields: [
+    { name: 'number', label: 'Nomor bab', type: 'number', required: true, min: 1, max: 20, half: true },
+    { name: 'project_id', label: 'Proyek', type: 'select', source: 'projects', required: true, half: true },
+    { name: 'title', label: 'Judul bab', type: 'text', required: true, placeholder: 'Pendahuluan' },
+    { name: 'status', label: 'Status', type: 'select', options: THESIS_STATUS },
+    { name: 'word_count', label: 'Jumlah kata sekarang', type: 'number', min: 0, max: 500000, half: true },
+    { name: 'word_target', label: 'Target kata', type: 'number', min: 1, max: 200000, half: true, hint: 'Opsional' },
+    { name: 'note', label: 'Catatan', type: 'textarea' },
+  ],
+  defaults: { status: 'not_started', word_count: 0 },
+  schema: z.object({
+    number: f.int('Nomor bab', 1, 20), project_id: f.uuid('proyek'), title: f.text('Judul bab', 160), status: f.choice(values(THESIS_STATUS)),
+    word_count: f.int('Jumlah kata', 0, 500000), word_target: f.optInt(1, 200000), note: f.optText(4000),
+  }),
+  toRow: (v) => v,
+  fromRow: (r) => pick(r, ['number', 'project_id', 'title', 'status', 'word_count', 'word_target', 'note']),
+  deleteNote: 'Subbab di bab ini ikut terhapus.',
+};
+
+const section: EntityDef = {
+  key: 'subbab', table: 'thesis_sections', label: 'Subbab', noun: 'subbab', back: SK, backLabel: 'Skripsi',
+  fields: [
+    { name: 'chapter_id', label: 'Bab', type: 'select', source: 'thesisChapters', required: true },
+    { name: 'number', label: 'Nomor', type: 'text', half: true, placeholder: '2.2', hint: 'Opsional' },
+    { name: 'sort', label: 'Urutan', type: 'number', min: 0, max: 200, half: true },
+    { name: 'title', label: 'Judul subbab', type: 'text', required: true, placeholder: 'Landasan teori' },
+    { name: 'status', label: 'Status', type: 'select', options: THESIS_STATUS },
+    { name: 'note', label: 'Catatan', type: 'textarea' },
+  ],
+  defaults: { status: 'not_started', sort: 0 },
+  schema: z.object({
+    chapter_id: f.uuid('bab'), number: f.optText(12), sort: f.int('Urutan', 0, 200), title: f.text('Judul subbab', 200),
+    status: f.choice(values(THESIS_STATUS)), note: f.optText(4000),
+  }),
+  toRow: (v) => v,
+  fromRow: (r) => pick(r, ['chapter_id', 'number', 'sort', 'title', 'status', 'note']),
+};
+
+const milestone: EntityDef = {
+  key: 'tahapan', table: 'thesis_milestones', label: 'Tahapan', noun: 'tahapan', back: SK, backLabel: 'Skripsi',
+  fields: [
+    { name: 'title', label: 'Nama tahapan', type: 'text', required: true, placeholder: 'Seminar proposal' },
+    { name: 'kind', label: 'Jenis', type: 'select', options: MILESTONE_KIND, half: true },
+    { name: 'due_date', label: 'Tanggal target', type: 'date', half: true },
+    { name: 'project_id', label: 'Proyek', type: 'select', source: 'projects', required: true, half: true },
+    { name: 'sort', label: 'Urutan', type: 'number', min: 0, max: 100, half: true },
+    { name: 'done', label: 'Sudah selesai', type: 'checkbox' },
+    { name: 'note', label: 'Catatan', type: 'textarea' },
+  ],
+  defaults: { kind: 'other', sort: 0 },
+  schema: z.object({
+    title: f.text('Nama tahapan', 160), kind: f.choice(values(MILESTONE_KIND)), due_date: f.optDate(), project_id: f.uuid('proyek'),
+    sort: f.int('Urutan', 0, 100), done: f.bool(), note: f.optText(2000),
+  }),
+  // done_at lama dipertahankan oleh beforeSave bila centang tidak berubah
+  toRow: ({ done, ...v }) => ({ ...v, done_at: done ? (v.done_at as string | undefined) ?? new Date().toISOString() : null }),
+  fromRow: (r) => ({ ...pick(r, ['title', 'kind', 'due_date', 'project_id', 'sort', 'note']), done: !!r.done_at }),
+  beforeSave: async (db, v, id) => {
+    if (!id || !v.done) return;
+    const { data } = await db.from('thesis_milestones').select('done_at').eq('id', id).maybeSingle();
+    if (data?.done_at) v.done_at = data.done_at;
+  },
+};
+
+const extra: EntityDef = {
+  key: 'pelengkap', table: 'thesis_extras', label: 'Bagian pelengkap', noun: 'bagian pelengkap', back: SK, backLabel: 'Skripsi',
+  fields: [
+    { name: 'title', label: 'Nama bagian', type: 'text', required: true, placeholder: 'Lembar pengesahan' },
+    { name: 'project_id', label: 'Proyek', type: 'select', source: 'projects', required: true, half: true },
+    { name: 'sort', label: 'Urutan', type: 'number', min: 0, max: 100, half: true },
+  ],
+  defaults: { sort: 20 },
+  schema: z.object({ title: f.text('Nama bagian', 160), project_id: f.uuid('proyek'), sort: f.int('Urutan', 0, 100) }),
+  toRow: (v) => v,
+  fromRow: (r) => pick(r, ['title', 'project_id', 'sort']),
+};
+
 export const ENTITIES: Record<string, EntityDef> = Object.fromEntries(
-  [task, course, schedule, material, semester, event, holiday, project, target, need, idea, reading, supervision, bill, debt, goal, sinking, investment, category]
+  [task, course, schedule, material, semester, event, holiday, project, target, need, idea, reading, supervision, bill, debt, goal, sinking, investment, category, chapter, section, milestone, extra]
     .map((e) => [e.key, e]),
 );
 

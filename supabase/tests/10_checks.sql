@@ -302,6 +302,55 @@ do $$ begin
   if exists (select 1 from public.categories where name = 'Makanan') then raise exception 'RLS bocor: A melihat kategori B'; end if;
 end $$;
 
+-- Ruang Skripsi (0030): induk harus milik sendiri, sentuhan bab, hapus bab ikut hapus subbab, RLS, pemulihan.
+reset role;
+set role authenticated;
+select set_config('request.jwt.claim.sub', '22222222-2222-2222-2222-222222222222', false);
+do $$
+declare p uuid; c uuid; c2 uuid; r jsonb; touched timestamptz;
+begin
+  insert into public.research_projects (title) values ('Skripsi B') returning id into p;
+  insert into public.thesis_chapters (project_id, number, title) values (p, 1, 'Pendahuluan') returning id into c;
+  if (select last_touched_at from public.thesis_chapters where id = c) is not null then raise exception 'bab baru belum boleh tersentuh'; end if;
+  insert into public.thesis_sections (chapter_id, number, title, sort) values (c, '1.1', 'Latar Belakang', 0);
+  touched := (select last_touched_at from public.thesis_chapters where id = c);
+  if touched is null then raise exception 'menambah subbab harus menyentuh bab'; end if;
+  update public.thesis_chapters set word_target = 3000 where id = c;
+  update public.thesis_chapters set status = 'drafting' where id = c;
+  if (select last_touched_at from public.thesis_chapters where id = c) is null then raise exception 'ubah status harus menyentuh bab'; end if;
+  begin
+    insert into public.thesis_chapters (project_id, number, title) values (p, 1, 'Dobel');
+    raise exception 'nomor bab ganda seharusnya ditolak';
+  exception when unique_violation then null; end;
+  insert into public.thesis_milestones (project_id, kind, title, due_date) values (p, 'defense', 'Sidang TA', '2027-06-30');
+  begin
+    insert into public.thesis_milestones (project_id, kind, title) values (p, 'wisuda', 'x');
+    raise exception 'jenis tahapan asing seharusnya ditolak';
+  exception when check_violation then null; end;
+  insert into public.thesis_extras (project_id, title) values (p, 'Kata pengantar');
+  insert into public.thesis_chapters (project_id, number, title) values (p, 2, 'Kajian Pustaka') returning id into c2;
+  insert into public.thesis_sections (chapter_id, title) values (c2, 'Teori A');
+  delete from public.thesis_chapters where id = c2;
+  if exists (select 1 from public.thesis_sections where chapter_id = c2) then raise exception 'subbab harus ikut terhapus bersama bab'; end if;
+  r := public.restore_kompas_backup(jsonb_build_object('tables', jsonb_build_object(
+    'thesis_sections', jsonb_build_array(jsonb_build_object('id', 'cccccccc-0000-0000-0000-0000000000a2', 'chapter_id', 'cccccccc-0000-0000-0000-0000000000a1', 'title', 'Saran', 'status', 'approved')),
+    'thesis_chapters', jsonb_build_array(jsonb_build_object('id', 'cccccccc-0000-0000-0000-0000000000a1', 'project_id', p, 'number', 5, 'title', 'Kesimpulan dan Saran')))));
+  if (r ->> 'thesis_chapters')::int <> 1 or (r ->> 'thesis_sections')::int <> 1 then raise exception 'pemulihan skripsi salah: %', r; end if;
+end $$;
+select set_config('request.jwt.claim.sub', '11111111-1111-1111-1111-111111111111', false);
+do $$ begin
+  if exists (select 1 from public.thesis_chapters) or exists (select 1 from public.thesis_milestones) then raise exception 'RLS bocor: A melihat skripsi B'; end if;
+  begin
+    insert into public.thesis_sections (chapter_id, title) values ('cccccccc-0000-0000-0000-0000000000a1', 'susupan');
+    raise exception 'A bisa menempelkan subbab ke bab B';
+  exception when raise_exception then
+    if sqlerrm not like 'Bab tidak ditemukan%' then raise; end if;
+  end;
+  begin
+    insert into public.thesis_milestones (project_id, kind, title) values ((select id from public.research_projects limit 1), 'other', 'x');
+  exception when raise_exception then null; when not_null_violation then null; end;
+end $$;
+
 -- anon tidak punya akses
 reset role;
 set role anon;

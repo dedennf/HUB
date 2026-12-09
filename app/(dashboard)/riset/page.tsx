@@ -36,6 +36,10 @@ export default async function RisetPage() {
         <ProgressCard title={summary.project.title} percent={summary.percent} href={`/catat/proyek/${summary.project.id}${K}`}
           detail={`${summary.done} dari ${summary.total} target${summary.nextSupervision ? ` · bimbingan berikutnya ${formatDayShort(summary.nextSupervision)}` : ''}`} />
       ) : <div className="card"><EmptyState>Belum ada proyek riset. Tekan + untuk membuat proyek, misalnya &quot;Skripsi&quot;.</EmptyState></div>}
+      <Link href="/riset/skripsi" className="card flex min-h-[60px] items-center justify-between gap-3 p-4 hover:border-accent">
+        <span><span className="block text-[14px] font-semibold">Ruang Skripsi</span><span className="block text-[12px] text-muted">Papan bab, peta jalan menuju sidang, dan bagian pelengkap</span></span>
+        <span className="text-[13px] font-semibold text-accent">Buka</span>
+      </Link>
       {projects.length > 1 && (
         <p className="px-1 text-[12px] text-muted">Proyek lain: {projects.filter((p) => p.id !== summary?.project.id).map((p, i) => (
           <span key={p.id}>{i > 0 && ', '}<Link href={`/catat/proyek/${p.id}${K}`} className="font-semibold text-accent">{p.title}</Link></span>
