@@ -389,6 +389,25 @@ do $$ begin
   end;
 end $$;
 
+-- Poin revisi bimbingan dan literatur per bab (0032)
+reset role;
+set role authenticated;
+select set_config('request.jwt.claim.sub', '22222222-2222-2222-2222-222222222222', false);
+do $$
+declare sid uuid; c uuid;
+begin
+  select id into c from public.thesis_chapters limit 1;
+  insert into public.supervisions (met_on, points) values ('2026-12-05', '1. a\n2. b') returning id into sid;
+  if (select action_items from public.supervisions where id = sid) <> '[]'::jsonb then raise exception 'action_items bawaan harus array kosong'; end if;
+  update public.supervisions set action_items = jsonb_build_array(jsonb_build_object('text', 'Perjelas rumusan', 'task_id', null, 'chapter_id', c)) where id = sid;
+  begin
+    update public.supervisions set action_items = '{"text":"bukan array"}' where id = sid;
+    raise exception 'action_items bukan array seharusnya ditolak';
+  exception when check_violation then null; end;
+  insert into public.readings (title, linked_chapter_ids) values ('Jurnal SIG', array[c]);
+  if not exists (select 1 from public.readings where c = any(linked_chapter_ids)) then raise exception 'tautan literatur ke bab tidak tersimpan'; end if;
+end $$;
+
 -- anon tidak punya akses
 reset role;
 set role anon;

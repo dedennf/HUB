@@ -113,11 +113,11 @@ Kolom tambahan: `supervisions.action_items jsonb` (daftar poin revisi dari dosen
   - Bab V Kesimpulan dan Saran: 5.1 Kesimpulan, 5.2 Saran
   - Bagian pelengkap yang dilacak sebagai daftar periksa: abstrak Indonesia dan Inggris, kata pengantar, daftar pustaka, lampiran, curriculum vitae, surat pernyataan bebas plagiat.
   Subbab disimpan di tabel `thesis_sections` (chapter_id, number, title, status, note) dengan status yang sama seperti bab.
-- [ ] Papan bab: kartu per bab dengan status, progres kata, hari sejak disentuh, dan tautan ke literatur yang relevan (`readings.linked_target_ids` sudah ada, ditambah tautan ke bab). Kartu, status, kata, dan hari sejak disentuh selesai di Tahap A (D-83). Tautan literatur ke bab menyusul di Tahap C.
-- [ ] Bimbingan jadi tugas: setelah mencatat bimbingan, Ra mengusulkan pemecahan poin revisi menjadi tugas dengan tenggat menjelang bimbingan berikutnya. Lewat kartu konfirmasi, bukan langsung.
+- [x] Papan bab: kartu per bab dengan status, progres kata, hari sejak disentuh, dan tautan ke literatur yang relevan (`readings.linked_target_ids` sudah ada, ditambah tautan ke bab). Kartu, status, kata, dan hari sejak disentuh selesai di Tahap A (D-83). Tautan literatur ke bab selesai di Tahap C (D-85).
+- [x] Bimbingan jadi tugas (Tahap C, D-85): setelah mencatat bimbingan, Ra mengusulkan pemecahan poin revisi menjadi tugas dengan tenggat menjelang bimbingan berikutnya. Lewat kartu konfirmasi, bukan langsung.
 - [x] Sesi fokus menulis (Tahap B, D-84): tombol mulai/selesai (timer gaya pomodoro), isi kata tambahan di akhir sesi. Statistik mingguan: jam menulis, kata, streak. Menyentuh `last_touched_at` bab dan target.
 - [ ] Beranda: kartu "Skripsi hari ini" (milestone terdekat, bab yang paling lama tidak disentuh, poin revisi terbuka).
-- [ ] Tool Ra baru: `get_thesis_overview`, `add_thesis_milestone`, `update_chapter_status`, `log_writing_session`, `split_supervision_to_tasks`.
+- [ ] Tool Ra baru: `get_thesis_overview`, `add_thesis_milestone`, `update_chapter_status`, `log_writing_session`, `split_supervision_to_tasks`. `split_supervision_to_tasks` selesai di Tahap C (D-85), sisanya Tahap D.
 - [ ] Otomasi bawaan baru: pengingat bab yang tidak disentuh lebih dari N hari, pengingat H-3 bimbingan berisi poin revisi yang belum selesai.
 
 ### Fase 11 · Pustaka Cerdas

@@ -1,8 +1,10 @@
 // Tools riset (SPEC 6.8).
 import { z } from 'zod';
 import { defaultProject, resolveProject, resolveTarget } from '../resolve';
+import { zonedToIso } from '../../time';
+import { detectChapter, newItems, revisionDue, revisionTitle, splitPoints, type ActionItem } from '../../thesis/supervision';
 import { dateStr, insertRow, isErr, pick, updateRow } from './common';
-import { fail, type ReadTool, type ToolCtx, type WriteTool } from './types';
+import { fail, type ReadTool, type ToolCtx, type UndoOp, type WriteTool } from './types';
 
 async function projectId(ctx: ToolCtx, name: string | undefined, required: boolean) {
   if (name) return pick(await resolveProject(ctx.db, name), 'project', 'proyek riset', name);
@@ -106,4 +108,73 @@ export const addResearchNeed: WriteTool<typeof needParams, Record<string, unknow
   },
 };
 
-export const researchTools = [getResearchProgress, addResearchTarget, updateResearchProgress, addResearchIdea, addResearchNeed];
+
+// Bimbingan jadi tugas (Fase 10 Tahap C, D-85)
+const splitParams = z.object({
+  supervision: z.string().optional().describe('id bimbingan atau tanggal bimbingan YYYY-MM-DD. Kosong = bimbingan terakhir'),
+  items: z.array(z.object({
+    text: z.string().min(3).max(200).describe('Satu poin revisi, kalimat perintah singkat'),
+    chapter: z.number().int().min(1).max(20).optional().describe('Nomor bab yang dituju bila jelas'),
+  })).min(1).max(15).optional().describe('Butir revisi hasil merapikan poin dosen. Kosong = dipecah otomatis dari teks poin bimbingan'),
+  due_date: dateStr('Tenggat semua tugas').optional().describe('Bawaan sehari sebelum bimbingan berikutnya, atau seminggu setelah bimbingan'),
+});
+type SplitResolved = {
+  supervision_id: string; label: string; due_date: string;
+  items: { text: string; title: string; chapter_id: string | null }[];
+  prev_items: ActionItem[]; note: string;
+};
+export const splitSupervisionToTasks: WriteTool<typeof splitParams, SplitResolved> = {
+  name: 'split_supervision_to_tasks', module: 'research', permission: 'write',
+  description: 'Pecah poin revisi dari catatan bimbingan menjadi tugas dengan tenggat menjelang bimbingan berikutnya, tertaut ke bab skripsi. Poin yang sudah jadi tugas dilewati.',
+  parameters: splitParams,
+  async prepare(ctx, a) {
+    let q = ctx.db.from('supervisions').select('id,met_on,next_on,supervisor,points,action_items');
+    if (a.supervision && /^[0-9a-f-]{36}$/i.test(a.supervision)) q = q.eq('id', a.supervision);
+    else if (a.supervision && /^\d{4}-\d{2}-\d{2}$/.test(a.supervision)) q = q.eq('met_on', a.supervision);
+    const { data: sup } = await q.order('met_on', { ascending: false, nullsFirst: false }).order('created_at', { ascending: false }).limit(1).maybeSingle();
+    if (!sup) return fail('Catatan bimbingan tidak ditemukan. Minta pengguna mencatat bimbingan dulu di halaman Riset.', { field: 'supervision' });
+    const prev = (Array.isArray(sup.action_items) ? sup.action_items : []) as ActionItem[];
+    if (!a.items && prev.some((x) => x.task_id)) {
+      return fail('Sebagian poin bimbingan ini sudah jadi tugas. Isi items hanya dengan poin yang belum, supaya tidak ada tugas ganda.', { field: 'items' });
+    }
+    const raw = a.items?.map((x) => x.text.trim()) ?? splitPoints(sup.points);
+    const fresh = newItems(raw, prev);
+    if (!raw.length) return fail('Poin bimbingan masih kosong. Minta pengguna menuliskan poin revisinya.', { field: 'items' });
+    if (!fresh.length) return fail('Semua poin bimbingan ini sudah dijadikan tugas.', { field: 'items' });
+    const pid = await defaultProject(ctx.db);
+    const { data: chs } = pid ? await ctx.db.from('thesis_chapters').select('id,number,title').eq('project_id', pid) : { data: [] };
+    const chapters = (chs ?? []) as { id: string; number: number; title: string }[];
+    const { data: secs } = chapters.length ? await ctx.db.from('thesis_sections').select('chapter_id,number,title').in('chapter_id', chapters.map((c) => c.id)) : { data: [] };
+    const given = new Map((a.items ?? []).map((x) => [x.text.trim().toLowerCase(), x.chapter]));
+    const items = fresh.map((text) => {
+      const n = given.get(text.toLowerCase());
+      const chapter_id = (n ? chapters.find((c) => c.number === n)?.id : null) ?? detectChapter(text, chapters, secs ?? []);
+      return { text, title: revisionTitle(text), chapter_id };
+    });
+    const due = a.due_date ?? revisionDue(sup.met_on, sup.next_on, ctx.today);
+    const label = `${sup.supervisor ?? 'bimbingan'}${sup.met_on ? ` ${sup.met_on}` : ''}`;
+    const skipped = raw.length - fresh.length;
+    return {
+      ok: true,
+      summary: `${items.length} tugas revisi dari ${label} · tenggat ${due}${skipped ? ` · ${skipped} poin sudah jadi tugas` : ''}`,
+      resolved: { supervision_id: sup.id, label, due_date: due, items, prev_items: prev, note: `Dari bimbingan ${label}` },
+    };
+  },
+  async commit(ctx, r) {
+    const ops: UndoOp[] = [];
+    const made: ActionItem[] = [];
+    for (const it of r.items) {
+      const res = await insertRow(ctx, 'tasks', { title: it.title, kind: 'assignment', priority: 'medium', status: 'todo', due_at: zonedToIso(r.due_date, '23:59'), description: r.note });
+      if (isErr(res)) return res;
+      ops.push(res.undo);
+      made.push({ text: it.text, task_id: res.id, chapter_id: it.chapter_id });
+    }
+    const keep = r.prev_items.filter((p) => !made.some((m) => m.text.toLowerCase() === p.text.toLowerCase()));
+    const u = await updateRow(ctx, 'supervisions', r.supervision_id, { action_items: [...keep, ...made], status: 'open' });
+    if (isErr(u)) return u;
+    ops.push(u);
+    return { ok: true, data: { tasks: made.length }, undo: { ops } };
+  },
+};
+
+export const researchTools = [getResearchProgress, addResearchTarget, updateResearchProgress, addResearchIdea, addResearchNeed, splitSupervisionToTasks];

@@ -1,6 +1,9 @@
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { ParentTaskLink, Subtasks } from '@/components/kuliah/Subtasks';
+import { SupervisionItems } from '@/components/skripsi/SupervisionItems';
+import { supervisionItems } from '@/lib/thesis/store';
+import { pendingPoints } from '@/lib/thesis/supervision';
 import { DeleteButton } from '@/components/ui/DeleteButton';
 import { EntityForm } from '@/components/ui/EntityForm';
 import { PageHeader } from '@/components/ui/Section';
@@ -32,6 +35,7 @@ export default async function EditEntityPage({ params, searchParams }: PageProps
     row.parent_id ? Promise.resolve({ data: null }) : s.from('tasks').select('id,title,status').eq('parent_id', id).order('created_at'),
     row.parent_id ? s.from('tasks').select('id,title').eq('id', row.parent_id).maybeSingle() : Promise.resolve({ data: null }),
   ]) : [{ data: null }, { data: null }];
+  const supItems = def.key === 'bimbingan' ? (await supervisionItems(s, [id])).get(id) ?? [] : null;
   return (
     <div className="flex max-w-2xl flex-col gap-4">
       <PageHeader title={`Ubah ${def.noun}`} back={{ href: back, label: def.backLabel }} />
@@ -40,6 +44,7 @@ export default async function EditEntityPage({ params, searchParams }: PageProps
         <EntityForm action={saveEntity.bind(null, def.key)} fields={def.fields} options={options} values={values} id={id} back={back} submitLabel="Simpan perubahan" />
       </section>
       {isTask && !row.parent_id && <Subtasks parentId={id} items={subs ?? []} />}
+      {supItems && <SupervisionItems id={id} metOn={(row.met_on as string | null) ?? null} items={supItems} pending={pendingPoints(row.points as string | null, supItems)} />}
       <section className="card p-4">
         <h2 className="h-section mb-2">Hapus {def.noun}</h2>
         {blocked ? <p className="text-[13px] text-muted">{blocked}</p> : (

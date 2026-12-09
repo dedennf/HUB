@@ -30,6 +30,7 @@ const TOOL_LABEL: Record<string, string> = {
   save_vocab: 'Kosakata', grade_review: 'Nilai review', create_automation: 'Otomasi baru', toggle_automation: 'Otomasi',
   delete_automation: 'Hapus otomasi', remember: 'Ingat',
   log_water: 'Air minum', start_fast: 'Mulai puasa', end_fast: 'Akhiri puasa', log_meal: 'Catat makan', save_food: 'Katalog makanan', plan_meals: 'Rencana makan',
+  split_supervision_to_tasks: 'Bimbingan jadi tugas',
 };
 const TASK_KIND: Record<string, string> = { assignment: 'Tugas baru', exam: 'Ujian baru', quiz: 'Kuis baru', practicum: 'Praktikum baru' };
 
@@ -93,6 +94,16 @@ export function cardFor(row: ActionRow, lk: Lookups, today: string): CardView {
           r.parent_id ? { label: segs.find((x) => x.startsWith('bagian dari')) ?? 'Subtugas' } : { label: name(lk.courses, r.course_id, 'Umum'), field: 'course', edit: 'course', value: str(r.course_id) ?? '' },
           { label: due ? `Tenggat ${dayLabel(due, today, true)}` : 'Tanpa tenggat', field: 'due_at', edit: 'datetime', value: due ? `${zonedParts(due).date}T${zonedParts(due).time}` : '' },
         ],
+      };
+    }
+    case 'split_supervision_to_tasks': {
+      // satu kartu untuk beberapa tugas: tiap butir jadi chip, tenggat dan sumbernya di catatan (D-85)
+      const items = Array.isArray(r.items) ? (r.items as { title?: unknown }[]) : [];
+      const due = str(r.due_date);
+      return {
+        ...base, icon: 'task', kindLabel: TOOL_LABEL[row.tool_name], value: segs[0],
+        chips: items.slice(0, 8).map((x) => ({ label: String(x.title ?? '').replace(/^Revisi: /, '') })),
+        note: [due ? `Tenggat semua tugas ${dayLabel(`${due}T05:00:00Z`, today, false)}.` : '', items.length > 8 ? `${items.length - 8} tugas lain tidak ditampilkan.` : '', base.note ?? ''].filter(Boolean).join(' '),
       };
     }
     case 'add_event':
