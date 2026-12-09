@@ -874,3 +874,22 @@ Penyimpangan dari konsep:
 - Tombol "Tunda 15 menit" dan "Sudah makan" belum ada. "Sudah makan" butuh catatan makan (Tahap B).
 - Tabel AKG hanya memuat kelompok 19 sampai 29 tahun, satu-satunya kelompok yang angkanya sudah diperiksa. Kelompok lain menampilkan ajakan mengisi target sendiri, bukan angka karangan.
 - Sesi puasa yang lupa diakhiri ditutup otomatis di jam buka jendela setelah targetnya tercapai: saat sesi terjadwal berikutnya akan dimulai (lebih dari 20 jam), atau setelah 36 jam.
+
+## D-77 · Modul Makan & Puasa, Tahap B: katalog pribadi, catat makan, ringkasan gizi
+**Status: Diputuskan**
+
+Isi Tahap B:
+- Migrasi `0026_meal_logs.sql`: `foods` (katalog pribadi, angka gizi per 100 g, minuman dianggap 1 mL = 1 g), `meal_logs` (satu kali makan) dan `meal_log_items` (item dengan snapshot angka gizi, sehingga mengubah atau menghapus katalog tidak mengubah riwayat). Kolom gizi boleh `null` yang berarti tidak diketahui, bukan nol. Pemicu `meal_log_items_same_owner` menolak item yang menempel ke catatan makan atau katalog milik orang lain. Fungsi pemulihan cadangan dan ekspor mengenali tiga tabel baru.
+- `/makan` mendapat **Gizi hari ini** (energi, protein, karbohidrat, serat terhadap target, lalu gula, natrium, lemak sebagai batas terpisah yang berubah warna mendekati dan melewati batas), **Makan hari ini** (daftar dengan tanda "perkiraan Ra" dan hapus), dan **Ulangi dari kemarin**. Bagian "Target harian" Tahap A dilebur ke ringkasan.
+- Halaman `/makan/katalog`: daftar katalog dengan tombol "+ Catat" (satu sajian, tanpa Gemini) dan formulir isian manual untuk menyalin label kemasan.
+- Mode **Turun pelan** di profil kini berlaku di ringkasan: energi AKG dikurangi 500 kkal, protein 1,2 g/kg berat badan bila lebih tinggi dari AKG (KONSEP-MAKAN 4.8).
+- Tool Ra: `search_food` (baca), `log_meal` dan `save_food` (tulis, lewat kartu). `get_nutrition_today` ikut melaporkan makanan hari ini dan totalnya. `log_meal` memakai angka katalog bila ada `food_id`. Item lain wajib membawa berat dan energi perkiraan Ra dan ditandai `estimate`. Kartu menyebut item mana yang perkiraan. Bila ada puasa berjalan, puasa diakhiri dengan `ended_by = 'meal'` dan undo mengembalikannya.
+- Foto makanan dan label gizi lewat jalur gambar D-72: ekstraksi struk diberi tahu bahwa foto makanan dan label gizi termasuk `other`, sehingga diteruskan ke Ra dan tidak disimpan di Storage (sesuai pilihan pemilik di D-76). Aturan baru di system prompt: foto makanan disebut sebagai perkiraan, label disalin apa adanya dengan takaran sajinya, angka perkiraan tidak boleh disebut data resmi.
+
+Penyimpangan dari konsep:
+- **Seed TKPI ditunda.** Situs panganku.org diblokir kebijakan jaringan environment pengembangan, sehingga lisensi dan cara pengambilan datanya belum bisa diperiksa seperti disyaratkan KONSEP-MAKAN Bagian 6. Tabel `tkpi_foods` belum dibuat supaya tidak ada tabel kosong. Nilai `source = 'tkpi'` sudah disiapkan di `foods`. Sampai seed tersedia, angka berasal dari label kemasan, isian sendiri, atau perkiraan Ra yang selalu ditandai.
+- Kolom `transaction_id` dan kartu gabungan makan plus transaksi masuk Tahap C, bukan sekarang.
+- Ubah porsi dengan ukuran rumah tangga belum berupa tombol. Porsi diubah lewat chat Ra sebelum kartu disetujui, dan system prompt memberi patokan (1 centong nasi sekitar 100 g, 1 gelas sekitar 250 mL).
+- Ringkasan mingguan, cek tenaga, dan pemantauan zat besi, kalsium, vitamin C belum dibuat. Ketiganya butuh data TKPI atau rencana makan (Tahap D).
+
+Perbaikan Tahap A yang ikut di sini: undo untuk `log_water`, `start_fast`, dan `end_fast` sebelumnya gagal karena `water_logs` dan `fasting_sessions` belum masuk daftar tabel yang boleh di-undo (`lib/agent/executor.ts`). Perbandingan waktu mulai puasa kini memakai `Date.parse`, bukan perbandingan teks, karena Supabase mengembalikan zona `+00:00` sedangkan JavaScript `Z`.

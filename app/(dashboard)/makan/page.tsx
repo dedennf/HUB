@@ -1,34 +1,45 @@
-import { SlidersHorizontal, Trash2 } from 'lucide-react';
+import { BookOpen, Repeat2, SlidersHorizontal, Trash2 } from 'lucide-react';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { FastingCard } from '@/components/makan/FastingCard';
+import { NutritionSummary } from '@/components/makan/NutritionSummary';
 import { Chip } from '@/components/ui/Chip';
 import { EmptyState, PageHeader, Section } from '@/components/ui/Section';
 import { requireUser } from '@/lib/auth';
 import { db } from '@/lib/data';
 import { AKG_SOURCE, akgTargets, waterTarget } from '@/lib/nutrition/akg';
 import { fastingView, formatDuration } from '@/lib/nutrition/fasting';
-import { getNutritionProfile, getOpenFast, recentFasts, waterOn } from '@/lib/nutrition/store';
-import { formatDateId, todayIso, zonedParts } from '@/lib/time';
-import { addWaterAction, deleteWaterAction } from './actions';
+import { dayBars, fmtNum, goalTargets, MEAL_LABEL, sumItems } from '@/lib/nutrition/meals';
+import { getNutritionProfile, getOpenFast, mealsOn, recentFasts, waterOn, type MealLog } from '@/lib/nutrition/store';
+import { addDays, formatDateId, todayIso, zonedParts } from '@/lib/time';
+import { addWaterAction, deleteMealAction, deleteWaterAction, repeatMealAction } from './actions';
 
 export const metadata: Metadata = { title: 'Makan & puasa' };
 const clock = (iso: string) => zonedParts(iso).time.replace(':', '.');
 
-/** Modul Makan & Puasa, Tahap A (D-76): puasa, air minum, riwayat puasa. Catatan gizi menyusul di Tahap B. */
+/** Modul Makan & Puasa: puasa dan air minum (D-76), catatan makan dan ringkasan gizi (D-77). */
 export default async function MakanPage() {
   await requireUser();
   const now = new Date();
   const today = todayIso(now);
   const s = await db();
-  const [profile, open, fasts, water] = await Promise.all([getNutritionProfile(s), getOpenFast(s), recentFasts(s, 7), waterOn(s, today)]);
+  const [profile, open, fasts, water, meals, yesterday] = await Promise.all([
+    getNutritionProfile(s), getOpenFast(s), recentFasts(s, 7), waterOn(s, today), mealsOn(s, today), mealsOn(s, addDays(today, -1)),
+  ]);
   const view = fastingView(profile, open, now);
   const target = waterTarget(profile, today);
   const akg = akgTargets(profile?.sex, profile?.birth_date, today);
+  const targets = akg && profile ? goalTargets(akg, profile.goal, profile.weight_kg) : null;
+  const totals = sumItems(meals.flatMap((m) => m.items));
+  // "ulangi kemarin": makan kemarin yang belum diulang hari ini (nama item sama dianggap sudah)
+  const todayNames = new Set(meals.map((m) => m.items.map((i) => i.name).join('|')));
+  const repeatable = yesterday.filter((m) => m.items.length && !todayNames.has(m.items.map((i) => i.name).join('|'))).slice(-4);
+  const iconBtn = 'inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-line bg-surface';
   const settingsLink = (
-    <Link href="/makan/pengaturan" aria-label="Pengaturan makan dan pengingat" className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-line bg-surface">
-      <SlidersHorizontal size={20} strokeWidth={1.8} aria-hidden="true" />
-    </Link>
+    <div className="flex gap-2">
+      <Link href="/makan/katalog" aria-label="Katalog makanan" className={iconBtn}><BookOpen size={20} strokeWidth={1.8} aria-hidden="true" /></Link>
+      <Link href="/makan/pengaturan" aria-label="Pengaturan makan dan pengingat" className={iconBtn}><SlidersHorizontal size={20} strokeWidth={1.8} aria-hidden="true" /></Link>
+    </div>
   );
 
   return (
@@ -52,6 +63,34 @@ export default async function MakanPage() {
           <Link href="/makan/pengaturan" className="btn">Atur jadwal</Link>
         </div>
       ) : null}
+
+      <Section title="Gizi hari ini">
+        <NutritionSummary totals={totals} bars={dayBars(totals, targets)} source={targets ? (profile?.goal === 'lose_slow' ? `${AKG_SOURCE}, mode turun pelan` : AKG_SOURCE) : null} />
+      </Section>
+
+      <Section title="Makan hari ini">
+        <div className="card flex flex-col">
+          {meals.length ? (
+            <ul className="rows">{meals.map((m) => <MealRow key={m.id} m={m} />)}</ul>
+          ) : (
+            <EmptyState>Belum ada yang dicatat. Ceritakan ke Ra (&quot;siang tadi nasi padang sama es teh&quot;), kirim foto makanan atau label gizi, atau pilih dari katalog.</EmptyState>
+          )}
+          {repeatable.length > 0 && (
+            <div className="flex flex-col gap-2 border-t border-divider p-4">
+              <span className="text-[12px] font-semibold text-muted">Ulangi dari kemarin</span>
+              <div className="flex flex-wrap gap-2">
+                {repeatable.map((m) => (
+                  <form key={m.id} action={repeatMealAction}>
+                    <input type="hidden" name="id" value={m.id} />
+                    <button className="btn min-h-11 text-[13px]"><Repeat2 size={16} strokeWidth={1.8} aria-hidden="true" />{MEAL_LABEL[m.meal_type]}: {m.items.map((i) => i.name).join(', ').slice(0, 40)}</button>
+                  </form>
+                ))}
+              </div>
+            </div>
+          )}
+          <div className="border-t border-divider p-4"><Link href="/makan/katalog" className="btn w-full">Pilih dari katalog</Link></div>
+        </div>
+      </Section>
 
       <Section title="Air minum">
         <div className="card flex flex-col gap-3 p-4">
@@ -104,7 +143,7 @@ export default async function MakanPage() {
                 <li key={f.id} className="flex min-h-11 items-center justify-between gap-3 px-4 py-3">
                   <span className="min-w-0">
                     <span className="block text-[14px] font-semibold">{formatDateId(zonedParts(f.started_at).date)} · {clock(f.started_at)} sampai {clock(f.ended_at!)}</span>
-                    <span className="block text-[12px] text-muted">{f.ended_by === 'schedule' ? 'ditutup otomatis' : f.ended_by === 'push' ? 'diakhiri dari notifikasi' : 'diakhiri manual'}</span>
+                    <span className="block text-[12px] text-muted">{f.ended_by === 'schedule' ? 'ditutup otomatis' : f.ended_by === 'push' ? 'diakhiri dari notifikasi' : f.ended_by === 'meal' ? 'diakhiri saat makan dicatat' : f.ended_by === 'agent' ? 'diakhiri lewat Ra' : 'diakhiri manual'}</span>
                   </span>
                   <Chip tone={reached ? 'ok' : 'neutral'}>{formatDuration(min)}{reached ? '' : ` dari ${formatDuration(f.target_hours * 60)}`}</Chip>
                 </li>
@@ -116,18 +155,32 @@ export default async function MakanPage() {
         )}
       </Section>
 
-      <Section title="Target harian">
-        <div className="card p-4 text-[13px] leading-relaxed">
-          {akg ? (
-            <>
-              <p><span className="font-semibold">{akg.energy_kcal.toLocaleString('id-ID')} kkal</span> · protein {akg.protein_g} g · lemak {akg.fat_g} g · karbohidrat {akg.carb_g} g · serat {akg.fiber_g} g · air {akg.water_ml.toLocaleString('id-ID')} mL</p>
-              <p className="mt-1 text-[12px] text-muted">Sumber: {AKG_SOURCE}, kelompok 19 sampai 29 tahun. Pencatatan makan dan gizi menyusul di tahap berikutnya.</p>
-            </>
-          ) : (
-            <p className="text-muted">Target AKG muncul setelah jenis kelamin dan tanggal lahir diisi. Saat ini Kompas baru memuat kelompok umur 19 sampai 29 tahun, di luar itu isi target sendiri.</p>
-          )}
-        </div>
-      </Section>
     </div>
+  );
+}
+
+function MealRow({ m }: { m: MealLog }) {
+  const kcal = m.items.reduce((n, i) => n + i.energy_kcal, 0);
+  const est = m.items.some((i) => i.estimate);
+  return (
+    <li className="flex items-start gap-3 px-4 py-3">
+      <span className="w-12 pt-0.5 text-[13px] tabular-nums text-muted">{clock(m.eaten_at)}</span>
+      <span className="min-w-0 flex-1">
+        <span className="flex items-baseline justify-between gap-2">
+          <span className="text-[14px] font-semibold">{MEAL_LABEL[m.meal_type]}</span>
+          <span className="text-[13px] font-semibold tabular-nums">{est ? '±' : ''}{fmtNum(kcal)} kkal</span>
+        </span>
+        <span className="block text-[12px] leading-snug text-muted">
+          {m.items.map((i) => `${i.name} ${fmtNum(i.grams)} g${i.sugar_g ? `, gula ${fmtNum(i.sugar_g)} g` : ''}`).join(' · ')}
+        </span>
+        {est && <Chip tone="info" className="mt-1">perkiraan Ra</Chip>}
+      </span>
+      <form action={deleteMealAction}>
+        <input type="hidden" name="id" value={m.id} />
+        <button aria-label={`Hapus ${MEAL_LABEL[m.meal_type].toLowerCase()} jam ${clock(m.eaten_at)}`} className="inline-flex h-11 w-11 items-center justify-center text-muted hover:text-danger-fg">
+          <Trash2 size={18} strokeWidth={1.8} aria-hidden="true" />
+        </button>
+      </form>
+    </li>
   );
 }

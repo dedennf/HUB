@@ -148,6 +148,49 @@ do $$ begin
   end if;
 end $$;
 
+-- Catat makan (0026): item hanya ke catatan sendiri, null bukan nol, hapus catatan ikut menghapus item, katalog unik, RLS, pemulihan.
+reset role;
+set role authenticated;
+select set_config('request.jwt.claim.sub', '22222222-2222-2222-2222-222222222222', false);
+do $$
+declare f uuid; m uuid; r jsonb;
+begin
+  insert into public.foods (name, brand, serving_label, serving_g, energy_kcal, sugar_g, source) values ('Teh botol', 'Merek A', '1 botol', 350, 40, 8.6, 'label') returning id into f;
+  begin
+    insert into public.foods (name, brand, serving_g, energy_kcal) values ('teh BOTOL', 'merek a', 350, 40);
+    raise exception 'katalog kembar seharusnya ditolak';
+  exception when unique_violation then null; end;
+  insert into public.meal_logs (eaten_at, meal_type, source) values ('2026-12-07T05:40:00Z', 'lunch', 'agent') returning id into m;
+  insert into public.meal_log_items (meal_log_id, food_id, name, grams, energy_kcal, sugar_g) values (m, f, 'Teh botol', 350, 140, 30.1);
+  insert into public.meal_log_items (meal_log_id, name, grams, energy_kcal, estimate) values (m, 'Nasi padang', 400, 720, true);
+  if (select count(*) from public.meal_log_items where sugar_g is null) <> 1 then raise exception 'gula yang tidak diketahui harus null'; end if;
+  begin
+    insert into public.meal_log_items (meal_log_id, name, grams, energy_kcal) values (m, 'nol gram', 0, 10);
+    raise exception 'porsi 0 g seharusnya ditolak';
+  exception when check_violation then null; end;
+  delete from public.foods where id = f;
+  if (select count(*) from public.meal_log_items where meal_log_id = m and food_id is null) <> 2 then raise exception 'hapus katalog harus melepas food_id, bukan menghapus riwayat'; end if;
+  r := public.restore_kompas_backup(jsonb_build_object('tables', jsonb_build_object(
+    'meal_log_items', jsonb_build_array(jsonb_build_object('id', 'cccccccc-0000-0000-0000-0000000000e3', 'meal_log_id', 'cccccccc-0000-0000-0000-0000000000e2', 'name', 'Roti', 'grams', 60, 'energy_kcal', 160)),
+    'meal_logs', jsonb_build_array(jsonb_build_object('id', 'cccccccc-0000-0000-0000-0000000000e2', 'eaten_at', '2026-12-01T00:30:00Z', 'meal_type', 'breakfast')),
+    'foods', jsonb_build_array(jsonb_build_object('id', 'cccccccc-0000-0000-0000-0000000000e1', 'name', 'Roti tawar', 'serving_g', 60, 'energy_kcal', 266)))));
+  if (r ->> 'foods')::int <> 1 or (r ->> 'meal_logs')::int <> 1 or (r ->> 'meal_log_items')::int <> 1 then raise exception 'pemulihan catatan makan salah: %', r; end if;
+  delete from public.meal_logs where id = m;
+  if exists (select 1 from public.meal_log_items where meal_log_id = m) then raise exception 'item harus ikut terhapus bersama catatan makan'; end if;
+end $$;
+select set_config('request.jwt.claim.sub', '11111111-1111-1111-1111-111111111111', false);
+do $$ begin
+  if exists (select 1 from public.foods) or exists (select 1 from public.meal_logs) or exists (select 1 from public.meal_log_items) then
+    raise exception 'RLS bocor: A melihat catatan makan B';
+  end if;
+  begin
+    insert into public.meal_log_items (meal_log_id, name, grams, energy_kcal) values ('cccccccc-0000-0000-0000-0000000000e2', 'susupan', 10, 10);
+    raise exception 'A bisa menempelkan item ke catatan makan B';
+  exception when raise_exception then
+    if sqlerrm not like 'Catatan makan tidak ditemukan%' then raise; end if;
+  end;
+end $$;
+
 -- anon tidak punya akses
 reset role;
 set role anon;

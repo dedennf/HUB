@@ -29,7 +29,7 @@ const TOOL_LABEL: Record<string, string> = {
   add_research_idea: 'Ide riset', add_research_need: 'Kebutuhan riset', schedule_task_work: 'Jadwal mengerjakan', add_event: 'Acara',
   save_vocab: 'Kosakata', grade_review: 'Nilai review', create_automation: 'Otomasi baru', toggle_automation: 'Otomasi',
   delete_automation: 'Hapus otomasi', remember: 'Ingat',
-  log_water: 'Air minum', start_fast: 'Mulai puasa', end_fast: 'Akhiri puasa',
+  log_water: 'Air minum', start_fast: 'Mulai puasa', end_fast: 'Akhiri puasa', log_meal: 'Catat makan', save_food: 'Katalog makanan',
 };
 const TASK_KIND: Record<string, string> = { assignment: 'Tugas baru', exam: 'Ujian baru', quiz: 'Kuis baru', practicum: 'Praktikum baru' };
 
@@ -100,6 +100,14 @@ export function cardFor(row: ActionRow, lk: Lookups, today: string): CardView {
       return { ...base, icon: 'idea', kindLabel: 'Ide riset', value: String(r.content ?? segs[0]).slice(0, 120), chips: [] };
     case 'add_research_need':
       return { ...base, icon: 'need', kindLabel: 'Kebutuhan riset', value: String(r.item ?? segs[0]), chips: [] };
+    case 'log_meal': {
+      // ringkasan: "Makan siang · 12.40 · 2 item · ±810 kkal". Nama item dari argumen, angka per item ada di detail riwayat makan.
+      const items = Array.isArray(r.items) ? (r.items as { name?: unknown }[]) : [];
+      return {
+        ...base, icon: 'other', kindLabel: segs[0] ?? 'Catat makan', value: segs[3] ?? segs[0],
+        chips: [{ label: segs[1] ?? '' }, ...items.slice(0, 6).map((it) => ({ label: String(it.name ?? '') }))].filter((c) => c.label),
+      };
+    }
     case 'save_vocab':
       return { ...base, icon: 'vocab', kindLabel: 'Kosakata', value: String(r.term ?? segs[0]), chips: segs.slice(1).map((label) => ({ label })) };
     default:
