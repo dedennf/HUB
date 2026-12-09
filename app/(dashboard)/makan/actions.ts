@@ -216,7 +216,8 @@ export async function generatePlanAction(formData: FormData): Promise<void> {
   const old = await getPlan(s, date.data);
   if (old?.items.some((i) => i.done_meal_log_id)) return;
   const { plans, inputs } = await buildPlans(s, [date.data], today);
-  await savePlan(s, plans[0], 'proposed', { energy_target: inputs[0].targets?.energy_kcal ?? null, budget: inputs[0].budget });
+  // dari Beranda (accept=1) rencana langsung dipakai, dari halaman Rencana jadi usulan dulu
+  await savePlan(s, plans[0], formData.get('accept') === '1' ? 'accepted' : 'proposed', { energy_target: inputs[0].targets?.energy_kcal ?? null, budget: inputs[0].budget });
   refreshPlan();
 }
 

@@ -2,9 +2,10 @@
 // Dipakai halaman /makan/rencana, server action, dan tool Ra plan_meals.
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { akgTargets } from './akg';
-import { goalTargets } from './meals';
+import { goalTargets, type MealType } from './meals';
 import { buildCandidates, planDay, slotsFor, swapSlot, type Candidate, type DayPlan, type PlanInput } from './planner';
-import { closeFast, foodCategoryId, getNutritionProfile, getOpenFast, getPlanItem, insertMeal, plannerData, type NutritionProfile, type PlanRow } from './store';
+import { closeFast, foodCategoryId, getNutritionProfile, getOpenFast, getPlan, getPlanItem, insertMeal, plannerData, type NutritionProfile, type PlanRow } from './store';
+import { addDays, zonedParts } from '../time';
 
 export async function planInput(db: SupabaseClient, date: string, today: string, profile?: NutritionProfile | null, extraRecent?: Map<string, string>): Promise<PlanInput> {
   const p = profile === undefined ? await getNutritionProfile(db) : profile;
@@ -83,4 +84,46 @@ export async function markPlanItemDone(db: SupabaseClient, itemId: string, now: 
   const open = await getOpenFast(db);
   if (open && Date.parse(eaten_at) > Date.parse(open.started_at)) await closeFast(db, open.id, eaten_at, 'meal');
   return { meal_id: res.id };
+}
+
+export type MealSuggestion = {
+  /** 'planned': slot rencana yang dipakai. 'preview': usulan mesin rencana yang belum disimpan. */
+  kind: 'planned' | 'preview';
+  id?: string; time: string; meal_type: MealType; label: string; place: string | null;
+  energy_kcal: number; protein_g: number | null; price: number | null;
+};
+export type MealCardState =
+  | { mode: 'next'; next: MealSuggestion; date: string; remaining: number }
+  | { mode: 'proposed' } | { mode: 'done'; tomorrow: string } | { mode: 'empty' };
+
+const minutes = (hhmm: string) => Number(hhmm.slice(0, 2)) * 60 + Number(hhmm.slice(3, 5));
+
+/**
+ * Isi kartu rekomendasi makan di Beranda (D-80). Rencana yang dipakai: menu berikutnya yang belum dicatat
+ * (termasuk yang terlambat sampai 60 menit). Belum ada rencana: pratinjau mesin rencana untuk hari ini, tidak disimpan.
+ */
+export async function mealCardState(db: SupabaseClient, now: Date, today: string): Promise<MealCardState> {
+  const nowMin = minutes(zonedParts(now.toISOString()).time);
+  const tomorrow = addDays(today, 1);
+  const plan = await getPlan(db, today);
+  if (plan?.status === 'proposed') return { mode: 'proposed' };
+  if (plan) {
+    const pending = plan.items.filter((i) => !i.done_meal_log_id && minutes(i.slot_time) >= nowMin - 60);
+    if (!pending.length) return { mode: 'done', tomorrow };
+    const i = pending[0];
+    return {
+      mode: 'next', date: today, remaining: pending.length - 1,
+      next: { kind: 'planned', id: i.id, time: i.slot_time, meal_type: i.meal_type, label: i.label, place: i.place, energy_kcal: i.energy_kcal, protein_g: i.protein_g, price: i.est_price },
+    };
+  }
+  const { plans } = await buildPlans(db, [today], today);
+  const filled = plans[0].slots.filter((s) => s.candidate);
+  if (!filled.length) return { mode: 'empty' };
+  const upcoming = filled.filter((s) => minutes(s.time) >= nowMin - 60);
+  if (!upcoming.length) return { mode: 'done', tomorrow };
+  const s = upcoming[0], c = s.candidate!;
+  return {
+    mode: 'next', date: today, remaining: upcoming.length - 1,
+    next: { kind: 'preview', time: s.time, meal_type: s.meal_type, label: c.label, place: c.place, energy_kcal: c.totals.energy_kcal, protein_g: c.totals.protein_g, price: c.price },
+  };
 }
