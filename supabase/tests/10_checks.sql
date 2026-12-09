@@ -191,6 +191,34 @@ do $$ begin
   end;
 end $$;
 
+-- Sambung uang (0027): catatan makan menunjuk pengeluaran milik sendiri, hapus transaksi tidak menghapus catatan makan.
+reset role;
+set role authenticated;
+select set_config('request.jwt.claim.sub', '22222222-2222-2222-2222-222222222222', false);
+do $$
+declare acc uuid; tx uuid; inc uuid; m uuid;
+begin
+  insert into public.accounts (name, type, opening_balance) values ('Dompet B', 'cash', 100000) returning id into acc;
+  insert into public.transactions (kind, amount, account_id, occurred_at, merchant) values ('expense', 22000, acc, now(), 'Warteg') returning id into tx;
+  insert into public.transactions (kind, amount, account_id, occurred_at) values ('income', 50000, acc, now()) returning id into inc;
+  insert into public.meal_logs (meal_type, transaction_id) values ('lunch', tx) returning id into m;
+  begin
+    update public.meal_logs set transaction_id = inc where id = m;
+    raise exception 'pemasukan seharusnya tidak bisa ditautkan ke catatan makan';
+  exception when raise_exception then
+    if sqlerrm not like 'Transaksi pengeluaran tidak ditemukan%' then raise; end if;
+  end;
+  begin
+    update public.meal_logs set transaction_id = 'bbbbbbbb-0000-0000-0000-000000000001' where id = m;
+    raise exception 'B bisa menautkan transaksi milik A';
+  exception when raise_exception then
+    if sqlerrm not like 'Transaksi pengeluaran tidak ditemukan%' then raise; end if;
+  end;
+  delete from public.transactions where id = tx;
+  if (select transaction_id from public.meal_logs where id = m) is not null then raise exception 'tautan transaksi harus menjadi null'; end if;
+  if (select balance from public.accounts where id = acc) <> 150000 then raise exception 'saldo B salah setelah hapus transaksi makan'; end if;
+end $$;
+
 -- anon tidak punya akses
 reset role;
 set role anon;

@@ -1,4 +1,4 @@
-import { ChevronRight, FileSpreadsheet } from 'lucide-react';
+import { ChevronRight, FileSpreadsheet, Utensils } from 'lucide-react';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
@@ -17,6 +17,7 @@ import { accountChange, budgetLines, cashflow, daysLeftInMonth } from '@/lib/fin
 import { formatDayMonth, formatDayShort, formatMonthYear, formatRp, formatRpShort } from '@/lib/format';
 import { diffDays, todayIso, zonedParts } from '@/lib/time';
 import type { Account, Category, Transaction } from '@/lib/types';
+import { txWithMeals } from '@/lib/nutrition/store';
 import { QuickAccounts } from '@/components/home/QuickAccounts';
 import { AccountForm } from './AccountForm';
 import { TransactionForm } from './TransactionForm';
@@ -109,7 +110,10 @@ async function Ringkasan({ accounts, today }: { accounts: Account[]; today: stri
 }
 
 async function Transaksi({ ym, today, accounts, categories, jenis }: { ym: string; today: string; accounts: Account[]; categories: Category[]; jenis: 'expense' | 'income' | 'transfer' }) {
-  const txs = await getTransactionsInMonth(await db(), ym);
+  const s = await db();
+  const txs = await getTransactionsInMonth(s, ym);
+  // transaksi makan yang sudah dicatat isinya (D-78). Gagal memuat tidak boleh merusak daftar Uang.
+  const withMeal = await txWithMeals(s, txs.filter((t) => t.kind === 'expense').map((t) => t.id)).catch(() => new Set<string>());
   const acc = new Map(accounts.map((a) => [a.id, a.name]));
   const cat = new Map(categories.map((c) => [c.id, c]));
   const flow = cashflow(txs);
@@ -154,7 +158,7 @@ async function Transaksi({ ym, today, accounts, categories, jenis }: { ym: strin
                     return (
                       <Link key={t.id} href={`/keuangan/transaksi/${t.id}`} className="flex min-h-[56px] items-center gap-3 px-4 py-2.5 hover:bg-bg">
                         <span className="min-w-0 flex-1">
-                          <span className="block truncate text-[14px] font-semibold">{title}</span>
+                          <span className="flex items-center gap-1.5 truncate text-[14px] font-semibold">{title}{withMeal.has(t.id) && <Utensils size={14} strokeWidth={1.8} className="shrink-0 text-muted" aria-label="Ada catatan makan" />}</span>
                           <span className="block truncate text-[12px] text-muted">{[t.kind === 'transfer' ? 'Transfer' : acc.get(t.account_id), t.note].filter(Boolean).join(' · ')}</span>
                         </span>
                         <span className={`num shrink-0 text-[14px] font-bold ${t.kind === 'expense' ? 'text-negative' : t.kind === 'income' ? 'text-positive' : ''}`}>

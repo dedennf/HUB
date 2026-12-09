@@ -1,17 +1,19 @@
-import { BookOpen, Repeat2, SlidersHorizontal, Trash2 } from 'lucide-react';
+import { BarChart3, BookOpen, Repeat2, SlidersHorizontal, Trash2 } from 'lucide-react';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { FastingCard } from '@/components/makan/FastingCard';
 import { NutritionSummary } from '@/components/makan/NutritionSummary';
+import { AskRaButton } from '@/components/ra/AskRaButton';
 import { Chip } from '@/components/ui/Chip';
+import { formatRp } from '@/lib/format';
 import { EmptyState, PageHeader, Section } from '@/components/ui/Section';
 import { requireUser } from '@/lib/auth';
 import { db } from '@/lib/data';
 import { AKG_SOURCE, akgTargets, waterTarget } from '@/lib/nutrition/akg';
 import { fastingView, formatDuration } from '@/lib/nutrition/fasting';
 import { dayBars, fmtNum, goalTargets, MEAL_LABEL, sumItems } from '@/lib/nutrition/meals';
-import { getNutritionProfile, getOpenFast, mealsOn, recentFasts, waterOn, type MealLog } from '@/lib/nutrition/store';
-import { addDays, formatDateId, todayIso, zonedParts } from '@/lib/time';
+import { getNutritionProfile, getOpenFast, mealsOn, recentFasts, unloggedFoodTx, waterOn, type MealLog } from '@/lib/nutrition/store';
+import { addDays, formatDateId, todayIso, zonedParts, zonedToIso } from '@/lib/time';
 import { addWaterAction, deleteMealAction, deleteWaterAction, repeatMealAction } from './actions';
 
 export const metadata: Metadata = { title: 'Makan & puasa' };
@@ -23,8 +25,9 @@ export default async function MakanPage() {
   const now = new Date();
   const today = todayIso(now);
   const s = await db();
-  const [profile, open, fasts, water, meals, yesterday] = await Promise.all([
+  const [profile, open, fasts, water, meals, yesterday, unlogged] = await Promise.all([
     getNutritionProfile(s), getOpenFast(s), recentFasts(s, 7), waterOn(s, today), mealsOn(s, today), mealsOn(s, addDays(today, -1)),
+    unloggedFoodTx(s, zonedToIso(addDays(today, -2)), 3),
   ]);
   const view = fastingView(profile, open, now);
   const target = waterTarget(profile, today);
@@ -37,6 +40,7 @@ export default async function MakanPage() {
   const iconBtn = 'inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-line bg-surface';
   const settingsLink = (
     <div className="flex gap-2">
+      <Link href="/makan/wawasan" aria-label="Wawasan biaya dan gizi" className={iconBtn}><BarChart3 size={20} strokeWidth={1.8} aria-hidden="true" /></Link>
       <Link href="/makan/katalog" aria-label="Katalog makanan" className={iconBtn}><BookOpen size={20} strokeWidth={1.8} aria-hidden="true" /></Link>
       <Link href="/makan/pengaturan" aria-label="Pengaturan makan dan pengingat" className={iconBtn}><SlidersHorizontal size={20} strokeWidth={1.8} aria-hidden="true" /></Link>
     </div>
@@ -86,6 +90,24 @@ export default async function MakanPage() {
                   </form>
                 ))}
               </div>
+            </div>
+          )}
+          {unlogged.length > 0 && (
+            <div className="flex flex-col gap-2 border-t border-divider p-4">
+              <span className="text-[12px] font-semibold text-muted">Pengeluaran makan yang belum dicatat isinya</span>
+              {unlogged.map((t) => {
+                const day = zonedParts(t.occurred_at).date === today ? 'Hari ini' : zonedParts(t.occurred_at).date === addDays(today, -1) ? 'Kemarin' : formatDateId(zonedParts(t.occurred_at).date);
+                const where = t.merchant ?? t.note;
+                return (
+                  <div key={t.id} className="flex min-h-11 items-center gap-3">
+                    <span className="min-w-0 flex-1 text-[13px]">
+                      <span className="font-semibold tabular-nums">{formatRp(t.amount)}</span>
+                      <span className="text-muted"> · {day} {clock(t.occurred_at)}{where ? ` · ${where}` : ''}</span>
+                    </span>
+                    <AskRaButton className="btn min-h-11 text-[13px]" text={`Isi pengeluaran makan ${formatRp(t.amount)} ${day.toLowerCase()} jam ${clock(t.occurred_at)}${where ? ` di ${where}` : ''}: `}>Catat isinya</AskRaButton>
+                  </div>
+                );
+              })}
             </div>
           )}
           <div className="border-t border-divider p-4"><Link href="/makan/katalog" className="btn w-full">Pilih dari katalog</Link></div>
@@ -173,7 +195,12 @@ function MealRow({ m }: { m: MealLog }) {
         <span className="block text-[12px] leading-snug text-muted">
           {m.items.map((i) => `${i.name} ${fmtNum(i.grams)} g${i.sugar_g ? `, gula ${fmtNum(i.sugar_g)} g` : ''}`).join(' · ')}
         </span>
-        {est && <Chip tone="info" className="mt-1">perkiraan Ra</Chip>}
+        {(est || m.tx) && (
+          <span className="mt-1 flex flex-wrap gap-1.5">
+            {m.tx && <Chip>{formatRp(m.tx.amount)}{m.tx.merchant ? ` · ${m.tx.merchant}` : ''}</Chip>}
+            {est && <Chip tone="info">perkiraan Ra</Chip>}
+          </span>
+        )}
       </span>
       <form action={deleteMealAction}>
         <input type="hidden" name="id" value={m.id} />

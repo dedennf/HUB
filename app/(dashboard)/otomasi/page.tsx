@@ -5,7 +5,7 @@ import { describeAction, describeTrigger } from '@/lib/automation/describe';
 import { SYSTEM_AUTOMATIONS } from '@/lib/automation/system';
 import { db } from '@/lib/data';
 import { formatDateTimeId } from '@/lib/time';
-import { AskRaButton } from './AskRaButton';
+import { AskRaButton } from '@/components/ra/AskRaButton';
 import { AutomationList, type AutomationItem } from './AutomationList';
 
 export const metadata: Metadata = { title: 'Otomasi' };
@@ -34,7 +34,7 @@ export default async function OtomasiPage() {
       <PageHeader title="Otomasi" back={{ href: '/saya', label: 'Saya' }} />
       <div className="card flex flex-col gap-3 p-4">
         <p className="text-[13px] text-muted">Tulis aturanmu ke Ra dengan kalimat biasa, mis. &quot;setiap tanggal 5 catat bayar wifi 150 ribu dari GoPay&quot;. Ra menampilkan pratinjau aturan untuk kamu setujui.</p>
-        <div><AskRaButton /></div>
+        <div><AskRaButton selectAll text="Buat otomasi: setiap tanggal 5 catat bayar wifi 150 ribu dari GoPay">Buat dengan Ra</AskRaButton></div>
       </div>
       <Section title={`Buatan sendiri (${custom.length})`}>
         {custom.length ? <AutomationList items={custom} /> : <p className="card px-4 py-3 text-[13px] text-muted">Belum ada aturan buatan sendiri.</p>}
