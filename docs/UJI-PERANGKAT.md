@@ -1,5 +1,7 @@
 # Uji Perangkat Kompas
 
+**Hasil 2026-12-09: semua item (A1 sampai E4) lolos menurut laporan pemilik.**
+
 Daftar uji untuk item SPEC 14 dan SPEC 15 yang hanya bisa dicoba pemilik di perangkat dan akun asli. Perkiraan waktu 15 sampai 20 menit. Pakai app yang sudah ter-deploy di Vercel, bukan localhost.
 
 Cara melapor: salin daftar ini ke chat dengan isian **L** (lolos), **G** (gagal, beri catatan singkat), atau **-** (belum dicoba). Item yang lolos akan dicentang di `SPEC.md`.

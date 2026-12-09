@@ -44,7 +44,7 @@ Yang tetap **tidak** dibuat (keputusan pemilik di SPEC 1, tidak berubah): kalkul
 | 13 | Ra Perencana | blok waktu menulis, tinjauan mingguan lintas modul | sedang |
 | 14 | Log Pengolahan Data (opsional) | catatan langkah, parameter, dan uji akurasi pengolahan data untuk Bab III dan IV | sedang |
 
-Fase 9b ditambahkan atas permintaan pemilik (2026-12-07) dan dikerjakan per tahap sebelum Fase 10. Tahap A selesai (D-76), Tahap B selesai tanpa seed TKPI (D-77), Tahap C selesai (D-78), Tahap D selesai (D-79). Seed TKPI menunggu akses ke sumbernya. Fase 9 wajib lebih dulu. Fase 10 dan 11 adalah inti v2. Fase 12 bergantung pada 11 (butuh pustaka yang terverifikasi). Fase 13 bisa disisipkan kapan saja setelah 10.
+Fase 9b ditambahkan atas permintaan pemilik (2026-12-07) dan dikerjakan per tahap sebelum Fase 10. Tahap A selesai (D-76), Tahap B selesai tanpa seed TKPI (D-77), Tahap C selesai (D-78), Tahap D selesai (D-79). Seed TKPI menunggu akses ke sumbernya. Fase 9 selesai 2026-12-09. Fase 10 dan 11 adalah inti v2. Fase 12 bergantung pada 11 (butuh pustaka yang terverifikasi). Fase 13 bisa disisipkan kapan saja setelah 10.
 
 ---
 
@@ -54,7 +54,7 @@ Fase 9b ditambahkan atas permintaan pemilik (2026-12-07) dan dikerjakan per taha
 
 Tujuannya agar v1 benar-benar selesai sebelum menambah beban baru.
 
-- [ ] Tuntaskan item terbuka SPEC 14 (impor production, preview Vercel, uji perangkat asli) dan seluruh SPEC 15.
+- [x] Tuntaskan item terbuka SPEC 14 (impor production, preview Vercel, uji perangkat asli) dan seluruh SPEC 15. Lolos uji pemilik 2026-12-09.
 - [x] Kerjakan sisa D-34: subtugas, gabung kategori, statistik belajar (persen tepat waktu, streak), grafik cashflow 6 bulan. Selesai, lihat D-81.
 - [x] Pemulihan dari cadangan JSON Kompas (D-70).
 - [x] Tautan literatur ke target dan ide di UI (D-71).
