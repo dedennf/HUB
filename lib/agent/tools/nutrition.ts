@@ -3,9 +3,10 @@ import { z } from 'zod';
 import { AKG_SOURCE, akgTargets, DAILY_LIMITS, waterTarget } from '../../nutrition/akg';
 import { fastingView, formatDuration, PROTOCOLS } from '../../nutrition/fasting';
 import { goalTargets, itemLine, MEAL_LABEL, mealTypeFor, NUTRIENTS, per100From, scaleNutrients, sumItems, fmtNum, type MealType, type Nutrients } from '../../nutrition/meals';
-import { getFood, getNutritionProfile, getOpenFast, insertMeal, mealsOn, searchFoods, targetHoursFor, waterOn, type Food, type NewMealItem } from '../../nutrition/store';
-import { zonedParts } from '../../time';
-import { insertRow, isErr, toIso, updateRow, when } from './common';
+import { foodCategoryId, getFood, getNutritionProfile, getOpenFast, insertMeal, mealsOn, searchFoods, targetHoursFor, unloggedFoodTx, waterOn, type Food, type NewMealItem } from '../../nutrition/store';
+import { addDays, zonedParts, zonedToIso } from '../../time';
+import { insertRow, isErr, money, rp, toIso, updateRow, when } from './common';
+import { addTransaction } from './finance';
 import { fail, type ReadTool, type UndoOp, type WriteTool } from './types';
 
 const clock = (iso: string) => zonedParts(iso).time.replace(':', '.');
@@ -15,12 +16,17 @@ export const getNutritionToday: ReadTool<z.ZodObject<Record<string, never>>> = {
   description: 'Status puasa saat ini (jendela makan, lama puasa berjalan), air minum hari ini, makanan yang sudah dicatat hari ini beserta total gizinya, dan target gizi harian dari AKG 2019 serta batas gula, natrium, lemak.',
   parameters: z.object({}),
   async run(ctx) {
-    const [p, open, water, meals] = await Promise.all([getNutritionProfile(ctx.db), getOpenFast(ctx.db), waterOn(ctx.db, ctx.today), mealsOn(ctx.db, ctx.today)]);
+    const [p, open, water, meals, unlogged] = await Promise.all([
+      getNutritionProfile(ctx.db), getOpenFast(ctx.db), waterOn(ctx.db, ctx.today), mealsOn(ctx.db, ctx.today),
+      unloggedFoodTx(ctx.db, zonedToIso(addDays(ctx.today, -2))).catch(() => []),
+    ]);
     const t = sumItems(meals.flatMap((m) => m.items));
     const eaten = {
       totals: t.total, unknown_in_some_items: t.partial, estimate_share: Math.round(t.estimateShare * 100) / 100,
-      meals: meals.map((m) => ({ time: clock(m.eaten_at), type: MEAL_LABEL[m.meal_type], items: m.items.map(itemLine) })),
+      meals: meals.map((m) => ({ time: clock(m.eaten_at), type: MEAL_LABEL[m.meal_type], items: m.items.map(itemLine), paid: m.tx ? rp(m.tx.amount) : null })),
       limits: DAILY_LIMITS,
+      // pengeluaran Makan & minum 3 hari terakhir yang belum dicatat isinya: tawarkan, jangan paksa (D-78)
+      unlogged_food_spending: unlogged.map((t) => ({ transaction_id: t.id, when: `${zonedParts(t.occurred_at).date} ${clock(t.occurred_at)}`, amount: rp(t.amount), merchant: t.merchant ?? t.note, receipt_id: t.receipt_id })),
     };
     if (!p) return { ok: true, data: { profile: null, eaten_today: eaten, water_today_ml: water.total, note: 'Profil makan belum diisi. Arahkan pengguna ke halaman Makan & puasa, Pengaturan.' } };
     const akg = akgTargets(p.sex, p.birth_date, ctx.today);
@@ -151,12 +157,17 @@ const mealParams = z.object({
   meal_type: z.enum(['breakfast', 'lunch', 'dinner', 'snack', 'drink']).optional().describe('Jenis makan. Kosongkan untuk ditebak dari jam'),
   at: when('Waktu makan, kosongkan untuk sekarang').optional(),
   note: z.string().max(300).optional().describe('Catatan singkat, mis. tempat makan'),
+  price: money('Harga yang dibayar bila makanan dibeli. Diisi = transaksi pengeluaran "Makan & minum" ikut dibuat di kartu yang sama. Kosongkan bila masak sendiri, ditraktir, atau transaksinya sudah tercatat').optional(),
+  account: z.string().optional().describe('Akun pembayaran untuk price, mis. "GoPay" atau "tunai"'),
+  merchant: z.string().max(80).optional().describe('Tempat beli, mis. "Warteg dekat kampus"'),
+  transaction_id: z.uuid().optional().describe('Tautkan ke transaksi pengeluaran makan yang SUDAH tercatat (dari get_nutrition_today unlogged_food_spending atau daftar transaksi). Jangan bersama price'),
 });
-type MealResolved = { eaten_at: string; meal_type: MealType; note: string | null; items: NewMealItem[]; end_fast: string | null };
+type TxRow = Record<string, unknown>;
+type MealResolved = { eaten_at: string; meal_type: MealType; note: string | null; items: NewMealItem[]; end_fast: string | null; tx: TxRow | null; link_tx: string | null };
 
 export const logMeal: WriteTool<typeof mealParams, MealResolved> = {
   name: 'log_meal', module: 'nutrition', permission: 'write',
-  description: 'Catat makanan dan minuman yang dimakan (selain air putih). Satu kartu untuk satu kali makan berisi beberapa item. Item dari katalog cukup food_id dan servings. Item lain berisi grams dan angka gizi perkiraanmu untuk seluruh porsi. Bila ada puasa yang berjalan, puasa ikut diakhiri.',
+  description: 'Catat makanan dan minuman yang dimakan (selain air putih). Satu kartu untuk satu kali makan berisi beberapa item. Item dari katalog cukup food_id dan servings. Item lain berisi grams dan angka gizi perkiraanmu untuk seluruh porsi. Bila dibeli, isi price (dan account, merchant) supaya transaksinya tercatat sekaligus, atau transaction_id bila transaksinya sudah ada. Bila ada puasa yang berjalan, puasa ikut diakhiri.',
   parameters: mealParams,
   async prepare(ctx, a) {
     const eaten_at = a.at ? toIso(a.at, zonedParts(ctx.now).time) : ctx.now.toISOString();
@@ -180,20 +191,54 @@ export const logMeal: WriteTool<typeof mealParams, MealResolved> = {
     const end_fast = open && Date.parse(eaten_at) > Date.parse(open.started_at) ? open.id : null;
     const total = items.reduce((n, i) => n + i.energy_kcal, 0);
     const estimates = items.filter((i) => i.estimate).map((i) => i.name);
+
+    // Tahap C (D-78): transaksi baru lewat jalur add_transaction yang sama, atau tautan ke transaksi lama
+    if (a.price && a.transaction_id) return fail('Pilih salah satu: price untuk transaksi baru, atau transaction_id untuk transaksi yang sudah ada.', { field: 'price' });
+    let tx: TxRow | null = null, txLabel = '', txWarn = '';
+    if (a.price) {
+      const p = await addTransaction.prepare(ctx, { kind: 'expense', amount: a.price, account: a.account, merchant: a.merchant, note: a.note, occurred_at: eaten_at });
+      if (!p.ok) return p;
+      const cat = await foodCategoryId(ctx.db);
+      tx = { ...(p.resolved as TxRow), category_id: cat ?? (p.resolved as TxRow).category_id };
+      txLabel = ` · ${rp(a.price)} · ${p.summary.split(' · ')[2] ?? ''}`;
+      if (p.doubtful?.includes('account')) txWarn = 'Akun tidak disebut, dipilih akun yang paling sering dipakai.';
+    }
+    let link_tx: string | null = null;
+    if (a.transaction_id) {
+      const { data: t } = await ctx.db.from('transactions').select('id,amount,kind,merchant').eq('id', a.transaction_id).maybeSingle();
+      if (!t || t.kind !== 'expense') return fail('Transaksi pengeluaran itu tidak ditemukan.', { field: 'transaction_id' });
+      link_tx = t.id as string;
+      txLabel = ` · ${rp(t.amount)} · transaksi tercatat${t.merchant ? ` (${t.merchant})` : ''}`;
+    }
     return {
       ok: true,
-      summary: `${MEAL_LABEL[meal_type]} · ${clock(eaten_at)} · ${items.length} item · ${estimates.length ? '±' : ''}${fmtNum(total)} kkal`,
-      resolved: { eaten_at, meal_type, note: a.note?.trim() || null, items, end_fast },
+      summary: `${MEAL_LABEL[meal_type]} · ${clock(eaten_at)} · ${items.length} item · ${estimates.length ? '±' : ''}${fmtNum(total)} kkal${txLabel}`,
+      resolved: { eaten_at, meal_type, note: a.note?.trim() || a.merchant?.trim() || null, items, end_fast, tx, link_tx },
+      doubtful: txWarn ? ['account'] : undefined,
       warning: [
         estimates.length ? `Angka ${estimates.join(', ')} adalah perkiraan Ra. Ubah lewat chat bila porsinya beda.` : '',
+        tx ? 'Pengeluaran Makan & minum ikut dicatat.' : '',
+        txWarn,
         end_fast ? 'Puasa yang berjalan ikut diakhiri.' : '',
       ].filter(Boolean).join(' ') || undefined,
     };
   },
   async commit(ctx, r) {
-    const res = await insertMeal(ctx.db, { eaten_at: r.eaten_at, meal_type: r.meal_type, source: 'agent', note: r.note }, r.items);
-    if (!res.id) return fail(res.error ?? 'Gagal menyimpan catatan makan.');
-    const ops: UndoOp[] = [{ op: 'delete', table: 'meal_logs', id: res.id }];
+    const ops: UndoOp[] = [];
+    let transaction_id = r.link_tx;
+    if (r.tx) {
+      // transaksi dulu (saldo lewat pemicu database), lalu catatan makan yang menunjuknya; undo menghapus keduanya
+      const t = await insertRow(ctx, 'transactions', r.tx);
+      if (isErr(t)) return t;
+      ops.push(t.undo);
+      transaction_id = t.id;
+    }
+    const res = await insertMeal(ctx.db, { eaten_at: r.eaten_at, meal_type: r.meal_type, source: 'agent', note: r.note, transaction_id }, r.items);
+    if (!res.id) {
+      if (r.tx && transaction_id) await ctx.db.from('transactions').delete().eq('id', transaction_id);
+      return fail(res.error ?? 'Gagal menyimpan catatan makan.');
+    }
+    ops.push({ op: 'delete', table: 'meal_logs', id: res.id });
     let fastEnded = false;
     if (r.end_fast) {
       const { data } = await ctx.db.from('fasting_sessions').update({ ended_at: r.eaten_at, ended_by: 'meal' }).eq('id', r.end_fast).is('ended_at', null).select('id');
@@ -202,7 +247,7 @@ export const logMeal: WriteTool<typeof mealParams, MealResolved> = {
         ops.push({ op: 'update', table: 'fasting_sessions', id: r.end_fast, values: { ended_at: null, ended_by: null } });
       }
     }
-    return { ok: true, data: { id: res.id, fast_ended: fastEnded }, undo: { ops } };
+    return { ok: true, data: { id: res.id, fast_ended: fastEnded, transaction_id }, undo: { ops } };
   },
 };
 

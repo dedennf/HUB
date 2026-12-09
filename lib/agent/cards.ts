@@ -101,11 +101,15 @@ export function cardFor(row: ActionRow, lk: Lookups, today: string): CardView {
     case 'add_research_need':
       return { ...base, icon: 'need', kindLabel: 'Kebutuhan riset', value: String(r.item ?? segs[0]), chips: [] };
     case 'log_meal': {
-      // ringkasan: "Makan siang · 12.40 · 2 item · ±810 kkal". Nama item dari argumen, angka per item ada di detail riwayat makan.
+      // ringkasan: "Makan siang · 12.40 · 2 item · ±810 kkal", ditambah " · Rp28.000 · GoPay" bila dibeli (D-78). Nama item dari argumen, angka per item ada di detail riwayat makan.
       const items = Array.isArray(r.items) ? (r.items as { name?: unknown }[]) : [];
       return {
         ...base, icon: 'other', kindLabel: segs[0] ?? 'Catat makan', value: segs[3] ?? segs[0],
-        chips: [{ label: segs[1] ?? '' }, ...items.slice(0, 6).map((it) => ({ label: String(it.name ?? '') }))].filter((c) => c.label),
+        chips: [
+          { label: segs[1] ?? '' },
+          ...(segs[4] ? [{ label: segs.slice(4).join(' · '), doubtful: doubt.has('account') }] : []),
+          ...items.slice(0, 6).map((it) => ({ label: String(it.name ?? '') })),
+        ].filter((c) => c.label),
       };
     }
     case 'save_vocab':

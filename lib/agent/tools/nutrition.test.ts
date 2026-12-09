@@ -1,5 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import { addTransaction } from './finance';
 import { logMeal, saveFood } from './nutrition';
 import type { ToolCtx } from './types';
 
@@ -44,6 +45,39 @@ describe('log_meal (D-77)', () => {
   it('food_id yang tidak ada ditolak, bukan dikarang', async () => {
     const r = await logMeal.prepare(ctx(), { items: [{ food_id: 'zz', name: 'Teh' }] });
     expect(r.ok).toBe(false);
+  });
+});
+
+describe('log_meal dengan uang (D-78)', () => {
+  const items = [{ name: 'Nasi ayam', grams: 350, energy_kcal: 650 }];
+
+  it('price membuat transaksi Makan & minum lewat jalur add_transaction dalam kartu yang sama', async () => {
+    const spy = vi.spyOn(addTransaction, 'prepare').mockResolvedValue({
+      ok: true, summary: 'Pengeluaran Rp25.000 · Lain-lain · GoPay', doubtful: ['account'],
+      resolved: { kind: 'expense', amount: 25000, account_id: 'acc1', category_id: 'cat-lain', merchant: 'Warteg A', note: null, occurred_at: now.toISOString(), receipt_id: null, source: 'agent' },
+    });
+    const r = await logMeal.prepare(ctx({ categories: [{ id: 'cat-makan', slug: 'o_makan' }] }), { items, price: 25000, merchant: 'Warteg A' });
+    spy.mockRestore();
+    if (!r.ok) throw new Error(r.error);
+    expect(r.resolved.tx).toMatchObject({ amount: 25000, category_id: 'cat-makan', account_id: 'acc1' });
+    expect(r.resolved.note).toBe('Warteg A');
+    expect(r.summary).toBe('Makan siang · 12.40 · 1 item · ±650 kkal · Rp25.000 · GoPay');
+    expect(r.doubtful).toEqual(['account']);
+    expect(r.warning).toContain('Pengeluaran Makan & minum ikut dicatat');
+  });
+
+  it('transaction_id menautkan pengeluaran yang sudah ada, bukan membuat baru', async () => {
+    const r = await logMeal.prepare(ctx({ transactions: [{ id: '11111111-1111-4111-8111-111111111111', amount: 22000, kind: 'expense', merchant: 'Warteg A' }] }),
+      { items, transaction_id: '11111111-1111-4111-8111-111111111111' });
+    if (!r.ok) throw new Error(r.error);
+    expect(r.resolved).toMatchObject({ tx: null, link_tx: '11111111-1111-4111-8111-111111111111' });
+    expect(r.summary).toContain('Rp22.000 · transaksi tercatat (Warteg A)');
+  });
+
+  it('pemasukan tidak bisa ditautkan, dan price bersama transaction_id ditolak', async () => {
+    const id = '22222222-2222-4222-8222-222222222222';
+    expect((await logMeal.prepare(ctx({ transactions: [{ id, amount: 1, kind: 'income' }] }), { items, transaction_id: id })).ok).toBe(false);
+    expect(await logMeal.prepare(ctx(), { items, transaction_id: id, price: 5000 })).toMatchObject({ ok: false, field: 'price' });
   });
 });
 

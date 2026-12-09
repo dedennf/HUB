@@ -66,11 +66,15 @@ export type Food = Nutrients & {
   id: string; name: string; brand: string | null; serving_label: string | null; serving_g: number;
   source: 'label' | 'manual' | 'ai_estimate' | 'tkpi'; use_count: number;
 };
-export type MealLog = { id: string; eaten_at: string; meal_type: MealType; source: string; note: string | null; items: (MealItem & { id: string; food_id: string | null })[] };
+export type MealLog = {
+  id: string; eaten_at: string; meal_type: MealType; source: string; note: string | null;
+  /** Tahap C (D-78): transaksi pembelian, bila makanan dibeli. */
+  transaction_id: string | null; tx: { amount: number; merchant: string | null } | null;
+  items: (MealItem & { id: string; food_id: string | null })[] };
 
 const FOOD_COLS: string = `id,name,brand,serving_label,serving_g,source,use_count,${NUTRIENTS.join(',')}`;
 const ITEM_COLS: string = `id,food_id,name,grams,estimate,${NUTRIENTS.join(',')}`;
-const MEAL_COLS: string = `id,eaten_at,meal_type,source,note,meal_log_items(${ITEM_COLS})`;
+const MEAL_COLS: string = `id,eaten_at,meal_type,source,note,transaction_id,transactions(amount,merchant),meal_log_items(${ITEM_COLS})`;
 
 /** Supabase mengembalikan numeric sebagai string: ubah kolom gizi menjadi angka, null tetap null. */
 function nums<T extends Record<string, unknown>>(r: T, keys: readonly string[]): T {
@@ -105,8 +109,9 @@ export async function searchFoods(db: Db, query: string, limit = 8): Promise<Foo
 }
 
 function toMeal(m: unknown): MealLog {
-  const { meal_log_items, ...rest } = m as Record<string, unknown> & { meal_log_items: Record<string, unknown>[] };
-  return { ...(rest as Omit<MealLog, 'items'>), items: (meal_log_items ?? []).map((i) => nums(i, [...NUTRIENTS, 'grams']) as unknown as MealLog['items'][number]) };
+  const { meal_log_items, transactions, ...rest } = m as Record<string, unknown> & { meal_log_items: Record<string, unknown>[]; transactions: { amount: unknown; merchant: string | null } | null };
+  const tx = transactions ? { amount: Number(transactions.amount), merchant: transactions.merchant } : null;
+  return { ...(rest as Omit<MealLog, 'items' | 'tx'>), tx, items: (meal_log_items ?? []).map((i) => nums(i, [...NUTRIENTS, 'grams']) as unknown as MealLog['items'][number]) };
 }
 
 export async function getMeal(db: Db, id: string): Promise<MealLog | null> {
@@ -126,7 +131,7 @@ export const mealsOn = (db: Db, date: string) => mealsBetween(db, zonedToIso(dat
 export type NewMealItem = Nutrients & { name: string; grams: number; estimate: boolean; food_id?: string | null };
 
 /** Simpan satu catatan makan beserta itemnya. Bila item gagal, catatan dihapus lagi supaya tidak ada catatan kosong. */
-export async function insertMeal(db: Db, meal: { eaten_at: string; meal_type: MealType; source: 'manual' | 'agent' | 'repeat' | 'catalog'; note?: string | null }, items: NewMealItem[]): Promise<{ id?: string; error?: string }> {
+export async function insertMeal(db: Db, meal: { eaten_at: string; meal_type: MealType; source: 'manual' | 'agent' | 'repeat' | 'catalog'; note?: string | null; transaction_id?: string | null }, items: NewMealItem[]): Promise<{ id?: string; error?: string }> {
   if (!items.length) return { error: 'Catatan makan butuh minimal satu item.' };
   const { data, error } = await db.from('meal_logs').insert({ ...meal, note: meal.note ?? null }).select('id').single();
   if (error || !data) return { error: error?.message ?? 'Gagal menyimpan catatan makan.' };
@@ -146,4 +151,54 @@ async function bumpFoods(db: Db, ids: string[]) {
   const { data } = await db.from('foods').select('id,use_count').in('id', ids);
   const now = new Date().toISOString();
   await Promise.all((data ?? []).map((f) => db.from('foods').update({ use_count: Number(f.use_count) + 1, last_used_at: now }).eq('id', f.id)));
+}
+
+// ---------- Tahap C: sambungan ke keuangan (D-78) ----------
+
+export type FoodTx = { id: string; occurred_at: string; amount: number; merchant: string | null; note: string | null; receipt_id: string | null };
+
+/** Id kategori bawaan "Makan & minum" milik pengguna. */
+export async function foodCategoryId(db: Db): Promise<string | null> {
+  const { data } = await db.from('categories').select('id').eq('slug', 'o_makan').maybeSingle();
+  return (data?.id as string | undefined) ?? null;
+}
+
+/** Pengeluaran "Makan & minum" sejak `fromIso` yang belum punya catatan makan, terbaru dulu. */
+export async function unloggedFoodTx(db: Db, fromIso: string, limit = 5): Promise<FoodTx[]> {
+  const cat = await foodCategoryId(db);
+  if (!cat) return [];
+  const { data } = await db.from('transactions').select('id,occurred_at,amount,merchant,note,receipt_id,meal_logs(id)')
+    .eq('kind', 'expense').eq('category_id', cat).gte('occurred_at', fromIso).order('occurred_at', { ascending: false }).limit(30);
+  return (data ?? [])
+    .filter((t) => !((t as { meal_logs?: unknown[] }).meal_logs ?? []).length)
+    .slice(0, limit)
+    .map((t) => ({ id: t.id as string, occurred_at: t.occurred_at as string, amount: Number(t.amount), merchant: (t.merchant as string | null) ?? null, note: (t.note as string | null) ?? null, receipt_id: (t.receipt_id as string | null) ?? null }));
+}
+
+/** Id transaksi (dari daftar) yang punya catatan makan, untuk ikon di daftar Uang. */
+export async function txWithMeals(db: Db, txIds: string[]): Promise<Set<string>> {
+  const out = new Set<string>();
+  // dipecah per 100 id supaya URL PostgREST tidak terlalu panjang
+  for (let i = 0; i < txIds.length; i += 100) {
+    const { data, error } = await db.from('meal_logs').select('transaction_id').in('transaction_id', txIds.slice(i, i + 100));
+    if (error) return out;
+    for (const r of data ?? []) out.add(r.transaction_id as string);
+  }
+  return out;
+}
+
+export async function mealsForTx(db: Db, txId: string): Promise<MealLog[]> {
+  const { data, error } = await db.from('meal_logs').select(MEAL_COLS).eq('transaction_id', txId).order('eaten_at');
+  return error ? [] : (data ?? []).map(toMeal);
+}
+
+/** Semua pengeluaran kategori Makan & minum sejak `fromIso` (untuk wawasan biaya gizi). */
+export async function foodSpendSince(db: Db, fromIso: string): Promise<{ txs: { id: string; occurred_at: string; amount: number; merchant: string | null }[]; budget: number | null }> {
+  const { data: cat } = await db.from('categories').select('id,monthly_budget').eq('slug', 'o_makan').maybeSingle();
+  if (!cat) return { txs: [], budget: null };
+  const { data } = await db.from('transactions').select('id,occurred_at,amount,merchant').eq('kind', 'expense').eq('category_id', cat.id).gte('occurred_at', fromIso);
+  return {
+    txs: (data ?? []).map((t) => ({ id: t.id as string, occurred_at: t.occurred_at as string, amount: Number(t.amount), merchant: (t.merchant as string | null) ?? null })),
+    budget: cat.monthly_budget == null ? null : Number(cat.monthly_budget),
+  };
 }

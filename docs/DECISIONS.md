@@ -893,3 +893,19 @@ Penyimpangan dari konsep:
 - Ringkasan mingguan, cek tenaga, dan pemantauan zat besi, kalsium, vitamin C belum dibuat. Ketiganya butuh data TKPI atau rencana makan (Tahap D).
 
 Perbaikan Tahap A yang ikut di sini: undo untuk `log_water`, `start_fast`, dan `end_fast` sebelumnya gagal karena `water_logs` dan `fasting_sessions` belum masuk daftar tabel yang boleh di-undo (`lib/agent/executor.ts`). Perbandingan waktu mulai puasa kini memakai `Date.parse`, bukan perbandingan teks, karena Supabase mengembalikan zona `+00:00` sedangkan JavaScript `Z`.
+
+## D-78 · Modul Makan & Puasa, Tahap C: sambungan ke keuangan
+**Status: Diputuskan**
+
+Isi Tahap C:
+- Migrasi `0027_meal_transactions.sql`: kolom `meal_logs.transaction_id` ke `transactions` dengan `on delete set null`, sehingga menghapus transaksi tidak menghapus catatan makan. Pemicu `meal_logs_transaction_check` hanya menerima pengeluaran milik pengguna sendiri. Satu transaksi boleh ditunjuk beberapa catatan makan (satu pesanan antar untuk makan siang dan camilan).
+- **Satu catatan, dua isi.** `log_meal` menerima `price`, `account`, `merchant`. Transaksi disusun lewat `add_transaction.prepare` (resolusi akun, koreksi akun yang dipelajari, tanda ragu) lalu kategorinya dipaksa ke `o_makan`. Commit menyisipkan transaksi lebih dulu (saldo lewat pemicu database), lalu catatan makan yang menunjuknya. Undo menghapus keduanya dan membuka lagi puasa yang ikut diakhiri. Kartu menampilkan chip harga dan akun, ditandai ragu bila akun ditebak.
+- **Pengeluaran lama bisa ditautkan.** `log_meal` menerima `transaction_id` untuk pengeluaran yang sudah ada. `get_nutrition_today` melaporkan pengeluaran Makan & minum tiga hari terakhir yang belum dicatat isinya, beserta `receipt_id` bila berasal dari struk atau pesanan antar, sehingga Ra bisa membaca itemnya dengan `read_receipt`. Di `/makan` daftar yang sama tampil dengan tombol "Catat isinya" yang membuka Ra dengan kalimat terisi. Tidak ada paksaan.
+- **Uang:** transaksi yang punya catatan makan diberi ikon kecil di daftar, dan halaman detail transaksi menampilkan bagian "Isi makan".
+- **Wawasan biaya gizi** di `/makan/wawasan`, 30 hari terakhir, dari data sendiri: total dan rata-rata harian Makan & minum, harga rata-rata per kali makan beli, anggaran kategori yang sudah ada (tidak membuat sistem anggaran baru), protein paling hemat per tempat makan (rupiah per 10 g protein, minimal dua kali makan dengan protein diketahui), perbandingan makan beli dan tanpa transaksi, serta biaya dan gula dari catatan berjenis Minuman. Harga satu transaksi dibagi rata ke catatan makan yang menunjuknya supaya tidak terhitung ganda. Persentase pengeluaran yang sudah dicatat isinya ditampilkan agar wawasan tidak dibaca berlebihan.
+- `AskRaButton` dipindah ke `components/ra` dan menerima teks, dipakai halaman Otomasi dan Makan.
+
+Penyimpangan dari konsep:
+- "Masak sendiri" tidak dipisah dari "ditraktir" karena keduanya sama-sama tanpa transaksi. Di wawasan disebut "tanpa transaksi".
+- "Minuman manis" dihitung dari catatan berjenis Minuman, bukan tebakan dari nama item, supaya aturannya bisa diperiksa.
+- Struk pesanan antar tidak otomatis menghasilkan usulan catatan makan saat diunggah. Alur struk (D-46) tetap satu panggilan Gemini, dan isinya ditawarkan lewat daftar "belum dicatat isinya". Ini menghindari dua kartu bertumpuk untuk satu gambar.
