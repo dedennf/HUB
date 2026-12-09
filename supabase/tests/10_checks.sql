@@ -351,6 +351,44 @@ do $$ begin
   exception when raise_exception then null; when not_null_violation then null; end;
 end $$;
 
+-- Sesi menulis (0031): satu sesi berjalan, kata masuk ke bab saat diakhiri (sekali), pemulihan tidak menghitung ulang, RLS.
+reset role;
+set role authenticated;
+select set_config('request.jwt.claim.sub', '22222222-2222-2222-2222-222222222222', false);
+do $$
+declare c uuid; w uuid; r jsonb; before int;
+begin
+  select id into c from public.thesis_chapters where number = 1 limit 1;
+  before := (select word_count from public.thesis_chapters where id = c);
+  insert into public.writing_sessions (chapter_id, planned_minutes) values (c, 25) returning id into w;
+  begin
+    insert into public.writing_sessions (chapter_id) values (c);
+    raise exception 'dua sesi berjalan seharusnya ditolak';
+  exception when unique_violation then null; end;
+  update public.writing_sessions set ended_at = now(), words_added = 350 where id = w;
+  if (select word_count from public.thesis_chapters where id = c) <> before + 350 then raise exception 'kata sesi tidak masuk ke bab'; end if;
+  update public.writing_sessions set words_added = 500, note = 'ubah catatan' where id = w;
+  if (select word_count from public.thesis_chapters where id = c) <> before + 350 then raise exception 'mengubah sesi selesai tidak boleh menambah kata lagi'; end if;
+  begin
+    update public.writing_sessions set ended_at = started_at - interval '1 minute' where id = w;
+    raise exception 'selesai sebelum mulai seharusnya ditolak';
+  exception when check_violation then null; end;
+  r := public.restore_kompas_backup(jsonb_build_object('tables', jsonb_build_object('writing_sessions', jsonb_build_array(jsonb_build_object(
+    'id', 'cccccccc-0000-0000-0000-0000000000b1', 'chapter_id', c, 'created_at', '2026-11-01T03:00:00Z', 'started_at', '2026-11-01T03:00:00Z', 'ended_at', '2026-11-01T03:30:00Z', 'words_added', 999)))));
+  if (r ->> 'writing_sessions')::int <> 1 then raise exception 'pemulihan sesi menulis salah: %', r; end if;
+  if (select word_count from public.thesis_chapters where id = c) <> before + 350 then raise exception 'sesi pulihan tidak boleh menambah kata bab'; end if;
+end $$;
+select set_config('request.jwt.claim.sub', '11111111-1111-1111-1111-111111111111', false);
+do $$ begin
+  if exists (select 1 from public.writing_sessions) then raise exception 'RLS bocor: A melihat sesi menulis B'; end if;
+  begin
+    insert into public.writing_sessions (chapter_id) values ('cccccccc-0000-0000-0000-0000000000a1');
+    raise exception 'A bisa memakai bab B';
+  exception when raise_exception then
+    if sqlerrm not like 'Bab tidak ditemukan%' then raise; end if;
+  end;
+end $$;
+
 -- anon tidak punya akses
 reset role;
 set role anon;

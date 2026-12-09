@@ -1,6 +1,7 @@
 // Baca dan tulis data Ruang Skripsi (D-83). Dipakai halaman /riset/skripsi dan nanti tool Ra (Tahap D).
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Chapter, Milestone, Section } from './board';
+import type { WritingSession } from './writing';
 import { SPIG_CHAPTERS, SPIG_EXTRAS, SPIG_MILESTONES } from './template';
 
 export type Extra = { id: string; title: string; done_at: string | null; sort: number };
@@ -55,4 +56,16 @@ export async function installTemplate(db: SupabaseClient, projectId: string): Pr
     extras = SPIG_EXTRAS.length;
   }
   return { chapters: todo.length, sections, milestones, extras };
+}
+
+export type RunningSession = WritingSession & { project_id: string | null; note: string | null };
+
+/** Sesi berjalan (bila ada) dan sesi 120 hari terakhir untuk statistik dan streak (D-84). */
+export async function loadWriting(db: SupabaseClient, now: Date): Promise<{ running: RunningSession | null; sessions: WritingSession[] }> {
+  const since = new Date(now.getTime() - 120 * 86400_000).toISOString();
+  const { data, error } = await db.from('writing_sessions').select('id,project_id,chapter_id,started_at,ended_at,planned_minutes,words_added,note')
+    .gte('started_at', since).order('started_at', { ascending: false }).limit(1000);
+  if (error) throw new Error(`Gagal memuat sesi menulis: ${error.message}`);
+  const rows = (data ?? []) as RunningSession[];
+  return { running: rows.find((r) => !r.ended_at) ?? null, sessions: rows };
 }

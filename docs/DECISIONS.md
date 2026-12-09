@@ -1015,3 +1015,25 @@ Aturan tambahannya:
 - Peta jalan dan bagian pelengkap berupa baris centang.
 - Ubah dan hapus lewat formulir generik `/catat/bab`, `subbab`, `tahapan`, dan `pelengkap`.
 - Semua aksi di halaman ini ditulis pengguna sendiri, jadi tidak lewat kartu konfirmasi Ra. Tool Ra untuk skripsi menyusul di Tahap D lewat registry seperti biasa.
+
+## D-84: Fase 10 Tahap B, sesi menulis
+**Status: Diputuskan**
+
+**Data (migrasi 0031).** Tabel `writing_sessions` sesuai ROADMAP, ditambah `planned_minutes`.
+- Indeks unik parsial memastikan hanya satu sesi berjalan (`ended_at` kosong) per pengguna.
+- Pemicu `writing_sessions_apply` menambahkan `words_added` ke `thesis_chapters.word_count` dan menyentuh bab, tepat sekali saat sesi diakhiri. Mengubah catatan sesi yang sudah selesai tidak menambah kata lagi.
+- Baris dari pemulihan cadangan (`created_at` lama) dilewati pemicu, karena jumlah kata babnya sudah ikut dipulihkan.
+- Pemicu induk milik sendiri untuk bab dan proyek.
+
+**Panel Sesi menulis** di `/riset/skripsi`, muncul setelah bab ada:
+- Mulai: pilih bab (bawaannya bab yang sedang ditulis atau direvisi) dan lama fokus 25, 50, atau 90 menit.
+- Berjalan: hitung mundur dari `started_at` yang tersimpan di server, jadi timer tetap benar setelah muat ulang atau dibuka di perangkat lain. Setelah waktu habis, timer lanjut menghitung naik, HP bergetar sekali bila didukung, dan muncul ajakan istirahat.
+- Selesai: isi kata tambahan (boleh kosong untuk sesi membaca atau merapikan) dan catatan singkat. Ada juga Batalkan sesi, yang menghapus sesi berjalan tanpa menyimpan.
+- Notifikasi push saat waktu fokus habis belum dibuat. Pengingat lewat otomasi menyusul di Tahap D.
+
+**Statistik pekan ini** (`lib/thesis/writing.ts`), pekan Senin sampai Minggu WIB, sesi masuk ke tanggal mulainya:
+- jam menulis, kata, dan batang menit per hari
+- streak hari berturut-turut yang punya sesi selesai. Bila hari ini belum menulis, streak dihitung sampai kemarin dan diberi ajakan "lanjutkan hari ini"
+- durasi satu sesi dibatasi 4 jam di statistik, supaya sesi yang lupa diakhiri tidak menggelembungkan angka
+
+Penyimpangan dari ROADMAP: sesi hanya menyentuh bab, bukan `research_targets`. Sesi tidak punya tautan ke target, dan menebak target dari nama bab berisiko salah.
