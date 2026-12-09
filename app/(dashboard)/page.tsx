@@ -10,6 +10,8 @@ import { cardFor, type ActionRow } from '@/lib/agent/cards';
 import { loadLookups } from '@/lib/agent/service';
 import { QuickActions } from '@/components/ui/QuickActions';
 import { FastingCard } from '@/components/makan/FastingCard';
+import { MealPlanCard } from '@/components/makan/MealPlanCard';
+import { mealCardState } from '@/lib/nutrition/plan-service';
 import { fastingView } from '@/lib/nutrition/fasting';
 import { getNutritionProfile, getOpenFast } from '@/lib/nutrition/store';
 import { EnglishCard } from '@/components/home/EnglishCard';
@@ -51,6 +53,8 @@ export default async function BerandaPage() {
     getNutritionProfile(s).catch(() => null), getOpenFast(s).catch(() => null),
   ]);
 
+  // rekomendasi makan (D-80) hanya untuk yang sudah memakai modul makan; gagal memuat tidak boleh merusak Beranda
+  const mealCard = nutrition ? await mealCardState(s, now, today).catch(() => null) : null;
   const ready = readyMoney(accounts);
   const worth = netWorth(accounts, investments, debts);
   const monthTxs = txs.filter((t) => zonedParts(t.occurred_at).date >= `${today.slice(0, 7)}-01`);
@@ -109,6 +113,8 @@ export default async function BerandaPage() {
       <div className="lg:hidden"><QuickActions /></div>
 
       {fast.mode !== 'off' && nutrition && <FastingCard view={fast} protocol={nutrition.fasting_protocol} compact />}
+
+      {mealCard && <MealPlanCard state={mealCard} />}
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2 lg:gap-5">
         <BriefingCard title="Hari ini" items={items} />

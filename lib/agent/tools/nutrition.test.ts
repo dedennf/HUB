@@ -1,6 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { describe, expect, it, vi } from 'vitest';
 import { addTransaction } from './finance';
+import { mealCardState } from '../../nutrition/plan-service';
 import { logMeal, planMeals, saveFood } from './nutrition';
 import type { ToolCtx } from './types';
 
@@ -119,5 +120,31 @@ describe('plan_meals (D-79)', () => {
   it('tanpa menu dikenal ditolak, tanggal lewat ditolak', async () => {
     expect((await planMeals.prepare(ctx({ nutrition_profiles: [profile], meal_logs: [], foods: [], meal_plans: [] }), {})).ok).toBe(false);
     expect(await planMeals.prepare(ctx(), { start: '2026-12-01' })).toMatchObject({ ok: false, field: 'start' });
+  });
+});
+
+describe('kartu rekomendasi makan di Beranda (D-80)', () => {
+  const profile = { id: 'p1', sex: 'male', birth_date: '2004-05-10', height_cm: null, weight_kg: null, goal: 'maintain', target_water_ml: null, fasting_enabled: true, fasting_protocol: '16_8', eat_start: '12:00:00', eat_end: '20:00:00', daily_food_budget: null, avoid: [], remind_meals: true };
+  const slot = (id: string, t: string, done: string | null = null) => ({ id, slot_time: `${t}:00`, meal_type: 'lunch', label: `Menu ${t}`, candidate_key: id, place: 'Warteg A', items: [], est_price: 18000, account_id: null, energy_kcal: '700', protein_g: '30', sugar_g: '5', done_meal_log_id: done });
+  const plan = (status: string, items: unknown[]) => ({ id: 'pl', plan_date: '2026-12-07', status, energy_target: '2650', budget: null, notes: [], meal_plan_items: items });
+  const at = (hhmm: string) => new Date(`2026-12-07T${hhmm}:00+07:00`);
+
+  it('rencana dipakai: menu berikutnya yang belum dicatat, terlambat sampai 60 menit masih ditampilkan', async () => {
+    const db = ctx({ meal_plans: [plan('accepted', [slot('a', '12:00', 'm1'), slot('b', '16:00'), slot('c', '19:30')])] }).db;
+    const st = await mealCardState(db, at('16:40'), '2026-12-07');
+    expect(st).toMatchObject({ mode: 'next', remaining: 1, next: { kind: 'planned', id: 'b', label: 'Menu 16:00', price: 18000, energy_kcal: 700 } });
+    expect(await mealCardState(db, at('21:00'), '2026-12-07')).toEqual({ mode: 'done', tomorrow: '2026-12-08' });
+  });
+
+  it('usulan yang belum dipakai diarahkan ke halaman rencana', async () => {
+    expect(await mealCardState(ctx({ meal_plans: [plan('proposed', [slot('a', '12:00')])] }).db, at('10:00'), '2026-12-07')).toEqual({ mode: 'proposed' });
+  });
+
+  it('belum ada rencana: pratinjau mesin rencana tanpa disimpan, atau ajakan mencatat bila belum ada menu', async () => {
+    const meals = [{ id: 'm1', eaten_at: '2026-12-05T05:00:00Z', meal_type: 'lunch', source: 'agent', note: null, transaction_id: null, transactions: null,
+      meal_log_items: [{ id: 'i1', food_id: null, name: 'Nasi ayam', grams: 300, estimate: true, energy_kcal: 750, protein_g: 30, fat_g: 20, carb_g: 100, fiber_g: 3, sugar_g: 5, sodium_mg: 500 }] }];
+    const st = await mealCardState(ctx({ nutrition_profiles: [profile], meal_logs: meals, foods: [], meal_plans: [] }).db, at('11:00'), '2026-12-07');
+    expect(st).toMatchObject({ mode: 'next', next: { kind: 'preview', time: '12:00', label: 'Nasi ayam' } });
+    expect(await mealCardState(ctx({ nutrition_profiles: [profile], meal_logs: [], foods: [], meal_plans: [] }).db, at('11:00'), '2026-12-07')).toEqual({ mode: 'empty' });
   });
 });

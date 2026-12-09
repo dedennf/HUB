@@ -931,3 +931,12 @@ Penyimpangan dari konsep:
 - Penyesuaian dengan jadwal Kalender (bekal praktis di hari kuliah pagi atau lapangan) dan tombol "Tunda 15 menit" belum dibuat.
 - `swap_planned_meal` tidak dibuat sebagai tool Ra. Tombol Ganti di halaman memakai mesin yang sama tanpa Gemini, dan permintaan ganti lewat chat cukup menyusun ulang dengan `plan_meals` beserta pantangan tambahan.
 - Daftar belanja berupa jumlah gram per bahan dari menu masak sendiri. Perkiraan biaya belanja menunggu data harga bahan.
+
+## D-80: Rekomendasi makan di Beranda
+
+Pemilik meminta rekomendasi makan tampil di Beranda, bukan hanya di `/makan`.
+- Kartu **Rekomendasi makan** (`components/makan/MealPlanCard.tsx`) tampil tepat setelah kartu puasa, hanya bila profil gizi sudah diisi. Isinya dihitung `mealCardState` di `lib/nutrition/plan-service.ts` tanpa Gemini.
+- Bila rencana hari ini sudah dipakai: menu berikutnya yang belum dicatat (yang terlambat sampai 60 menit masih ditampilkan), lengkap dengan kalori, protein, tempat, perkiraan harga, serta tombol "Sudah makan" dan "Ganti menu". Bila semua menu sudah lewat, kartu mengajak menyusun rencana besok.
+- Bila ada usulan yang belum dipakai: kartu mengarahkan ke `/makan/rencana`.
+- Bila belum ada rencana: mesin rencana dijalankan sebagai pratinjau tanpa disimpan. Tombol "Pakai rencana hari ini" menyusun dan langsung menyimpannya berstatus dipakai (`generatePlanAction` menerima `accept=1`). Bila belum ada catatan makan maupun katalog, kartu mengajak mencatat makan dulu.
+- Kegagalan menghitung isi kartu tidak boleh merusak Beranda, jadi kartu disembunyikan saja.
