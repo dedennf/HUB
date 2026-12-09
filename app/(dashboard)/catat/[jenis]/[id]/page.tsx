@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
+import { ParentTaskLink, Subtasks } from '@/components/kuliah/Subtasks';
 import { DeleteButton } from '@/components/ui/DeleteButton';
 import { EntityForm } from '@/components/ui/EntityForm';
 import { PageHeader } from '@/components/ui/Section';
@@ -26,12 +27,19 @@ export default async function EditEntityPage({ params, searchParams }: PageProps
   const [options, extra] = await Promise.all([loadOptions(s, def), def.loadExtra ? def.loadExtra(s, id) : Promise.resolve({})]);
   const values = { ...(def.fromRow ? def.fromRow(row) : row), ...extra };
   const blocked = def.canDelete ? def.canDelete(row) : null;
+  const isTask = def.key === 'tugas';
+  const [{ data: subs }, { data: parent }] = isTask ? await Promise.all([
+    row.parent_id ? Promise.resolve({ data: null }) : s.from('tasks').select('id,title,status').eq('parent_id', id).order('created_at'),
+    row.parent_id ? s.from('tasks').select('id,title').eq('id', row.parent_id).maybeSingle() : Promise.resolve({ data: null }),
+  ]) : [{ data: null }, { data: null }];
   return (
     <div className="flex max-w-2xl flex-col gap-4">
       <PageHeader title={`Ubah ${def.noun}`} back={{ href: back, label: def.backLabel }} />
+      {parent && <ParentTaskLink id={parent.id} title={parent.title} />}
       <section className="card p-4">
         <EntityForm action={saveEntity.bind(null, def.key)} fields={def.fields} options={options} values={values} id={id} back={back} submitLabel="Simpan perubahan" />
       </section>
+      {isTask && !row.parent_id && <Subtasks parentId={id} items={subs ?? []} />}
       <section className="card p-4">
         <h2 className="h-section mb-2">Hapus {def.noun}</h2>
         {blocked ? <p className="text-[13px] text-muted">{blocked}</p> : (

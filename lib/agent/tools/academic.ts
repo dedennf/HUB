@@ -26,7 +26,11 @@ export const getTasks: ReadTool<typeof tasksParams> = {
     if (a.course) { const r = pick(await resolveCourse(ctx.db, a.course), 'course', 'mata kuliah', a.course); if (isErr(r)) return r; q = q.eq('course_id', r.id); }
     const [{ data }, { data: courses }] = await Promise.all([q, ctx.db.from('courses').select('id,name')]);
     const cn = new Map((courses ?? []).map((c) => [c.id, c.name]));
-    return { ok: true, data: (data ?? []).map((t) => ({ ...t, course: t.course_id ? cn.get(t.course_id) : null, due: t.due_at ? zonedParts(t.due_at) : null, overdue: !!t.due_at && t.status !== 'done' && zonedParts(t.due_at).date < ctx.today })) };
+    const ids = (data ?? []).map((t) => t.id);
+    const { data: subRows } = ids.length ? await ctx.db.from('tasks').select('parent_id,title,status').in('parent_id', ids).order('created_at') : { data: [] };
+    const subs = new Map<string, { title: string; done: boolean }[]>();
+    for (const r of subRows ?? []) subs.set(r.parent_id!, [...(subs.get(r.parent_id!) ?? []), { title: r.title, done: r.status === 'done' }]);
+    return { ok: true, data: (data ?? []).map((t) => ({ ...t, course: t.course_id ? cn.get(t.course_id) : null, due: t.due_at ? zonedParts(t.due_at) : null, overdue: !!t.due_at && t.status !== 'done' && zonedParts(t.due_at).date < ctx.today, ...(subs.has(t.id) ? { subtasks: subs.get(t.id) } : {}) })) };
   },
 };
 
@@ -57,12 +61,25 @@ const addTaskParams = z.object({
   kind: z.enum(['assignment', 'exam', 'quiz', 'practicum']).optional(),
   estimated_minutes: z.number().int().min(5).max(6000).optional(),
   description: z.string().max(2000).optional(),
+  parent: z.string().optional().describe('Judul atau id tugas induk bila ini subtugas (langkah kecil dari tugas besar). Mata kuliah dan jenis mengikuti induknya.'),
 });
 export const addTask: WriteTool<typeof addTaskParams, Record<string, unknown>> = {
   name: 'add_task', module: 'academic', permission: 'write',
-  description: 'Tambah tugas, ujian, kuis, atau praktikum beserta tenggatnya. Bila jam tenggat tidak disebut, pakai 23:59.',
+  description: 'Tambah tugas, ujian, kuis, atau praktikum beserta tenggatnya. Bila jam tenggat tidak disebut, pakai 23:59. Isi parent untuk menambah subtugas ke tugas yang sudah ada.',
   parameters: addTaskParams,
   async prepare(ctx, a) {
+    if (a.parent) {
+      const r = pick(await resolveTask(ctx.db, a.parent), 'parent', 'tugas induk', a.parent);
+      if (isErr(r)) return r;
+      const { data: p } = await ctx.db.from('tasks').select('id,title,course_id,kind,parent_id').eq('id', r.id).maybeSingle();
+      if (!p) return fail('Tugas induk tidak ditemukan.', { field: 'parent' });
+      if (p.parent_id) return fail('Subtugas hanya satu tingkat. Pilih tugas utamanya sebagai induk.', { field: 'parent' });
+      const due = a.due_at ? toIso(a.due_at, '23:59') : null;
+      return {
+        ok: true, summary: `Subtugas baru: ${a.title} · bagian dari ${p.title}${due ? ` · tenggat ${zonedParts(due).date} ${zonedParts(due).time.replace(':', '.')}` : ''}`,
+        resolved: { title: a.title, parent_id: p.id, course_id: p.course_id, kind: p.kind, due_at: due, estimated_minutes: a.estimated_minutes ?? null, description: a.description ?? null },
+      };
+    }
     let courseId: string | null = null; let courseLabel = 'Umum';
     if (a.course) { const r = pick(await resolveCourse(ctx.db, a.course), 'course', 'mata kuliah', a.course); if (isErr(r)) return r; courseId = r.id; courseLabel = r.label; }
     const due = a.due_at ? toIso(a.due_at, '23:59') : null;

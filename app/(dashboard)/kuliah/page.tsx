@@ -2,10 +2,12 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { ClassCard } from '@/components/ui/ClassCard';
 import { AddButton, EmptyState, PageHeader, Section } from '@/components/ui/Section';
+import { StatTile } from '@/components/ui/StatTile';
 import { TaskRow } from '@/components/ui/TaskRow';
 import { db, getCourses, getMaterials, getSchedules, getSemesters, getTasks } from '@/lib/data';
 import { formatDayMonth } from '@/lib/format';
-import { taskRowProps } from '@/lib/task-view';
+import { taskStats } from '@/lib/task-stats';
+import { subtaskCounts, taskRowProps } from '@/lib/task-view';
 import { todayIso, WEEKDAYS_ID } from '@/lib/time';
 
 export const metadata: Metadata = { title: 'Kuliah' };
@@ -19,8 +21,11 @@ export default async function KuliahPage() {
   const shown = courses.filter((c) => !active || c.semester_id === active.id);
   const byId = new Map(courses.map((c) => [c.id, c]));
   const roots = tasks.filter((t) => !t.parent_id);
+  const subs = subtaskCounts(tasks);
   const open = roots.filter((t) => t.status !== 'done').sort((a, b) => (a.due_at ?? '9999').localeCompare(b.due_at ?? '9999'));
   const done = roots.filter((t) => t.status === 'done');
+  const stats = taskStats(tasks, new Date(), active?.start_date);
+  const loadMax = Math.max(1, ...stats.load.map((x) => x.open));
   const shownMaterials = materials.filter((m) => !m.course_id || shown.some((c) => c.id === m.course_id));
 
   return (
@@ -40,12 +45,12 @@ export default async function KuliahPage() {
       </div>
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         <Section title="Tugas belum selesai" add={{ href: `/catat/tugas${K}`, label: 'Tambah tugas' }}>
-          {open.length ? <div className="card rows overflow-hidden">{open.map((t) => <TaskRow key={t.id} {...taskRowProps(t, byId, today)} href={`/catat/tugas/${t.id}${K}`} />)}</div>
+          {open.length ? <div className="card rows overflow-hidden">{open.map((t) => <TaskRow key={t.id} {...taskRowProps(t, byId, today, subs)} href={`/catat/tugas/${t.id}${K}`} />)}</div>
             : <div className="card"><EmptyState>Semua tugas beres.</EmptyState></div>}
           {done.length > 0 && (
             <details className="mt-3">
               <summary className="flex min-h-11 cursor-pointer items-center px-1 text-[13px] font-semibold text-muted">{done.length} tugas selesai</summary>
-              <div className="card rows overflow-hidden">{done.map((t) => <TaskRow key={t.id} {...taskRowProps(t, byId, today)} href={`/catat/tugas/${t.id}${K}`} />)}</div>
+              <div className="card rows overflow-hidden">{done.map((t) => <TaskRow key={t.id} {...taskRowProps(t, byId, today, subs)} href={`/catat/tugas/${t.id}${K}`} />)}</div>
             </details>
           )}
         </Section>
@@ -62,6 +67,31 @@ export default async function KuliahPage() {
           ) : <div className="card"><EmptyState>Belum ada mata kuliah.</EmptyState></div>}
         </Section>
       </div>
+      <Section title={active ? `Statistik ${active.name}` : 'Statistik tugas'}>
+        <div className="grid grid-cols-3 gap-3">
+          <StatTile label="Tugas selesai" value={stats.done} />
+          <StatTile label="Tepat waktu" value={stats.onTimePct ?? '-'} unit={stats.onTimePct != null ? '%' : undefined} />
+          <StatTile label="Tanpa terlambat" value={stats.streakDays ?? '-'} unit={stats.streakDays != null ? 'hari' : undefined} />
+        </div>
+        <p className="mt-2 px-1 text-[12px] text-muted">
+          {stats.measured ? `Tepat waktu dihitung dari ${stats.measured} tugas selesai yang punya tenggat.` : 'Persen tepat waktu muncul setelah ada tugas bertenggat yang dicentang selesai.'}
+          {stats.lateCount > 0 ? ` ${stats.lateCount} tugas pernah lewat tenggat.` : ''}
+        </p>
+        {stats.load.length > 0 && (
+          <div className="card mt-3 p-4">
+            <h3 className="mb-2 text-[13px] font-semibold">Beban tugas terbuka</h3>
+            <ul className="flex flex-col gap-2">
+              {stats.load.map((x) => (
+                <li key={x.course_id ?? 'umum'} className="flex items-center gap-3 text-[13px]">
+                  <span className="w-32 shrink-0 truncate sm:w-44">{byId.get(x.course_id ?? '')?.name ?? 'Umum'}</span>
+                  <span className="h-2 flex-1 overflow-hidden rounded-full bg-bg" aria-hidden="true"><span className="block h-full rounded-full bg-accent-fill" style={{ width: `${(x.open / loadMax) * 100}%` }} /></span>
+                  <span className="num w-6 text-right font-semibold">{x.open}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+      </Section>
       <Section title="Jadwal mingguan" add={{ href: `/catat/jadwal${K}`, label: 'Tambah jadwal kelas' }}>
         {schedules.length ? (
           <div className="flex flex-col gap-3">

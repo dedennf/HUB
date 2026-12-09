@@ -12,7 +12,7 @@ import { db, getCalendarSources, getResearchProjects, getSettings } from '@/lib/
 import { CalendarFilter } from './CalendarFilter';
 import { formatDayShort, formatMonthYear, formatTime } from '@/lib/format';
 import { summarizeProject } from '@/lib/research';
-import { taskRowProps } from '@/lib/task-view';
+import { subtaskCounts, taskRowProps } from '@/lib/task-view';
 import { addDays, isIsoDate, isoWeekday, todayIso, zonedParts } from '@/lib/time';
 
 export const metadata: Metadata = { title: 'Agenda' };
@@ -95,6 +95,7 @@ export default async function AgendaPage({ searchParams }: PageProps<'/kalender'
   const weekItems = view === 'minggu' ? buildCalendarItems(sources, weekDays[0], weekDays[6]) : null;
   const cards = dayItems.filter((i) => i.type === 'kelas' || i.type === 'acara' || i.type === 'libur');
   const otherDayItems = dayItems.filter((i) => !cards.includes(i));
+  const subs = subtaskCounts(sources.tasks);
   const openTasks = sources.tasks
     .filter((t) => t.status !== 'done' && !t.parent_id)
     .sort((a, b) => (a.due_at ?? '9999').localeCompare(b.due_at ?? '9999'))
@@ -147,7 +148,7 @@ export default async function AgendaPage({ searchParams }: PageProps<'/kalender'
 
       {showTasks && <Section title="Tugas" href="/kuliah">
         {openTasks.length ? (
-          <div className="card rows overflow-hidden">{openTasks.map((t) => <TaskRow key={t.id} {...taskRowProps(t, courses, today)} href={`/catat/tugas/${t.id}?kembali=/kalender`} />)}</div>
+          <div className="card rows overflow-hidden">{openTasks.map((t) => <TaskRow key={t.id} {...taskRowProps(t, courses, today, subs)} href={`/catat/tugas/${t.id}?kembali=/kalender`} />)}</div>
         ) : <div className="card"><EmptyState>Semua tugas beres.</EmptyState></div>}
       </Section>}
 

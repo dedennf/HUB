@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { AddButton, PageHeader, Section } from '@/components/ui/Section';
 import { db, getCategories } from '@/lib/data';
 import { formatRp } from '@/lib/format';
+import { MergeForm } from './MergeForm';
 
 export const metadata: Metadata = { title: 'Kategori dan budget' };
 
@@ -27,6 +28,9 @@ export default async function KategoriPage() {
           </Section>
         ))}
       </div>
+      <Section title="Gabung kategori">
+        <div className="card p-4"><MergeForm categories={categories} /></div>
+      </Section>
     </div>
   );
 }

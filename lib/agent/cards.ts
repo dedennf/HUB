@@ -87,9 +87,10 @@ export function cardFor(row: ActionRow, lk: Lookups, today: string): CardView {
     case 'add_task': {
       const due = str(r.due_at);
       return {
-        ...base, icon: 'task', kindLabel: TASK_KIND[String(r.kind)] ?? 'Tugas baru', value: String(r.title ?? ''),
+        ...base, icon: 'task', kindLabel: r.parent_id ? 'Subtugas' : TASK_KIND[String(r.kind)] ?? 'Tugas baru', value: String(r.title ?? ''),
         chips: [
-          { label: name(lk.courses, r.course_id, 'Umum'), field: 'course', edit: 'course', value: str(r.course_id) ?? '' },
+          // subtugas: mata kuliah mengikuti induk, jadi chip-nya hanya menyebut induk dari ringkasan (D-81)
+          r.parent_id ? { label: segs.find((x) => x.startsWith('bagian dari')) ?? 'Subtugas' } : { label: name(lk.courses, r.course_id, 'Umum'), field: 'course', edit: 'course', value: str(r.course_id) ?? '' },
           { label: due ? `Tenggat ${dayLabel(due, today, true)}` : 'Tanpa tenggat', field: 'due_at', edit: 'datetime', value: due ? `${zonedParts(due).date}T${zonedParts(due).time}` : '' },
         ],
       };

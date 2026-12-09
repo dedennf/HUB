@@ -61,7 +61,7 @@ export const getCourses = (s: Db) =>
 export const getSchedules = (s: Db) =>
   rows<T.CourseSchedule>(s.from('course_schedules').select('id,course_id,weekday,start_time,end_time,location').order('weekday').order('start_time'));
 export const getTasks = (s: Db) =>
-  rows<T.Task>(s.from('tasks').select('id,course_id,parent_id,title,kind,priority,due_at,status,description').order('due_at', { nullsFirst: false }));
+  rows<T.Task>(s.from('tasks').select('id,course_id,parent_id,title,kind,priority,due_at,status,description,completed_at').order('due_at', { nullsFirst: false }));
 export const getWorkSlots = (s: Db) =>
   rows<T.TaskWorkSlot>(s.from('task_work_slots').select('id,task_id,start_at,end_at').order('start_at'));
 export type MaterialRow = { id: string; course_id: string | null; title: string; url: string | null; meeting: number | null; kind: string | null };
@@ -121,3 +121,16 @@ export async function getSettings(s: Db, keys: string[]): Promise<Record<string,
 }
 
 export { addDays };
+
+/** Seperti getTransactionsSince, tetapi dibaca per 1000 baris supaya tidak terpotong batas max_rows PostgREST (grafik 6 bulan, D-81). */
+export async function getAllTransactionsSince(s: Db, date: string): Promise<import('@/lib/finance').TxLite[]> {
+  const out: import('@/lib/finance').TxLite[] = [];
+  for (let from = 0; from < 50_000; from += 1000) {
+    const page = await rows<import('@/lib/finance').TxLite>(
+      s.from('transactions').select('kind,amount,account_id,to_account_id,category_id,occurred_at,debt_id').gte('occurred_at', zonedToIso(date)).order('occurred_at').order('id').range(from, from + 999),
+    );
+    out.push(...page);
+    if (page.length < 1000) break;
+  }
+  return out;
+}

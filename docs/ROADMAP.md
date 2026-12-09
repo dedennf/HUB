@@ -55,7 +55,7 @@ Fase 9b ditambahkan atas permintaan pemilik (2026-12-07) dan dikerjakan per taha
 Tujuannya agar v1 benar-benar selesai sebelum menambah beban baru.
 
 - [ ] Tuntaskan item terbuka SPEC 14 (impor production, preview Vercel, uji perangkat asli) dan seluruh SPEC 15.
-- [ ] Kerjakan sisa D-34: subtugas, gabung kategori, statistik belajar (persen tepat waktu, streak), grafik cashflow 6 bulan.
+- [x] Kerjakan sisa D-34: subtugas, gabung kategori, statistik belajar (persen tepat waktu, streak), grafik cashflow 6 bulan. Selesai, lihat D-81.
 - [x] Pemulihan dari cadangan JSON Kompas (D-70).
 - [x] Tautan literatur ke target dan ide di UI (D-71).
 - [ ] Mode offline PWA minimal: shell app dan data terakhir yang dibaca bisa dibuka tanpa sinyal (hanya baca).

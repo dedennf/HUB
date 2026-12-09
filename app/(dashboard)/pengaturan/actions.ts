@@ -85,3 +85,20 @@ export async function deleteCustomAutomation(id: string): Promise<SaveState> {
   revalidatePath('/otomasi');
   return error ? { ok: false, message: 'Gagal menghapus.' } : { ok: true };
 }
+
+/** Gabung kategori (D-81): transaksi, tagihan, dan memori Ra pindah ke kategori tujuan lewat fungsi `merge_categories`. */
+export async function mergeCategories(_prev: SaveState, formData: FormData): Promise<SaveState> {
+  await requireUser();
+  const uuid = /^[0-9a-f-]{36}$/i;
+  const source = String(formData.get('source') ?? '');
+  const target = String(formData.get('target') ?? '');
+  if (!uuid.test(source) || !uuid.test(target)) return { ok: false, message: 'Pilih kategori asal dan tujuan.' };
+  if (source === target) return { ok: false, message: 'Pilih dua kategori yang berbeda.' };
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc('merge_categories', { p_source: source, p_target: target });
+  if (error) return { ok: false, message: error.message.includes('function') ? 'Fungsi gabung belum ada. Jalankan migrasi 0029 dulu.' : error.message };
+  const r = data as { transactions: number; bills: number; source_hidden: boolean };
+  revalidatePath('/', 'layout');
+  const moved = [`${r.transactions} transaksi`, r.bills ? `${r.bills} tagihan` : ''].filter(Boolean).join(' dan ');
+  return { ok: true, message: `Selesai. ${moved} dipindahkan.${r.source_hidden ? ' Kategori asal adalah kategori bawaan, jadi disembunyikan.' : ''}` };
+}

@@ -940,3 +940,32 @@ Pemilik meminta rekomendasi makan tampil di Beranda, bukan hanya di `/makan`.
 - Bila ada usulan yang belum dipakai: kartu mengarahkan ke `/makan/rencana`.
 - Bila belum ada rencana: mesin rencana dijalankan sebagai pratinjau tanpa disimpan. Tombol "Pakai rencana hari ini" menyusun dan langsung menyimpannya berstatus dipakai (`generatePlanAction` menerima `accept=1`). Bila belum ada catatan makan maupun katalog, kartu mengajak mencatat makan dulu.
 - Kegagalan menghitung isi kartu tidak boleh merusak Beranda, jadi kartu disembunyikan saja.
+
+## D-81: Sisa D-34 (subtugas, gabung kategori, statistik belajar, cashflow 6 bulan)
+**Status: Diputuskan**
+
+Bagian dari ROADMAP Fase 9. Mode offline PWA masih terbuka.
+
+**Subtugas.** Kolom `tasks.parent_id` sudah ada sejak 0003, sekarang punya UI.
+- Halaman ubah tugas punya bagian Subtugas: daftar centang, progres, dan isian cepat. Halaman ubah subtugas menautkan balik ke induknya.
+- Hanya satu tingkat. Subtugas mewarisi mata kuliah dan jenis dari induk, tanpa tenggat kecuali diisi sendiri.
+- Daftar tugas di Kuliah dan Agenda menampilkan "2/5 subtugas". Subtugas tidak muncul sebagai baris sendiri dan tidak dihitung di statistik. Menghapus tugas ikut menghapus subtugasnya (`on delete cascade`), dan formulir hapus menyebutnya.
+- Ra: `get_tasks` menyertakan daftar subtugas, `add_task` menerima `parent` (lewat kartu konfirmasi seperti biasa, kartunya berlabel Subtugas).
+
+**Gabung kategori.** Di Pengaturan, Kategori dan budget. Fungsi `merge_categories` (migrasi 0029, `security invoker` jadi RLS tetap berlaku) bekerja dalam satu transaksi database:
+- transaksi dan tagihan pindah ke kategori tujuan, nama kategori asal disimpan sebagai subkategori transaksi yang subkategorinya kosong
+- memori Ra `category_id` ikut diarahkan
+- kata kunci dan subkategori digabung, budget bulanan dijumlahkan
+- kategori asal dihapus, kecuali kategori bawaan yang hanya disembunyikan karena slug-nya dipakai kode lain (mis. `o_makan`)
+- jenis harus sama (pengeluaran dengan pengeluaran). Penggabungan tidak bisa dibatalkan, jadi formulir meminta konfirmasi lebih dulu. Ini aksi pengguna sendiri, bukan Ra.
+
+**Statistik belajar** (AUDIT 7 no. 13), di halaman Kuliah, dibatasi ke semester aktif bila tanggal mulainya diisi. `lib/task-stats.ts`:
+- tugas selesai
+- persen tepat waktu = tugas selesai yang `completed_at` tidak melewati `due_at`, dari tugas selesai yang punya keduanya
+- hari tanpa terlambat = hari sejak tenggat terakhir yang terlambat. Selama masih ada tugas terbuka yang lewat tenggat, nilainya 0
+- beban tugas terbuka per mata kuliah, berupa batang sederhana
+
+**Grafik cashflow 6 bulan** di tab Ringkasan Uang, di bawah kartu cashflow bulan ini, hanya tampil bila bulan-bulan sebelumnya punya transaksi.
+- Batang Masuk dan Keluar berdampingan, satu sumbu rupiah, rata-rata bersih 5 bulan penuh terakhir, dan tabel angka yang bisa dibuka.
+- Hijau dan merah gagal uji pemisahan buta warna di mode gelap, jadi batang Keluar selalu di kanan dan diberi arsiran miring, ditambah legenda ▲ ▼.
+- Transaksi dibaca per 1000 baris (`getAllTransactionsSince`) supaya tidak terpotong batas `max_rows`. Transfer dan transaksi pinjaman tidak dihitung, sama dengan kartu cashflow.

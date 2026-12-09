@@ -257,6 +257,51 @@ do $$ begin
   end;
 end $$;
 
+-- Gabung kategori (0029): transaksi, tagihan, memori pindah, subkategori dan budget digabung, RLS berlaku.
+reset role;
+set role authenticated;
+select set_config('request.jwt.claim.sub', '22222222-2222-2222-2222-222222222222', false);
+do $$
+declare acc uuid; src uuid; dst uuid; dflt uuid; r jsonb; t public.categories;
+begin
+  insert into public.accounts (name, type, opening_balance) values ('Dompet gabung', 'cash', 50000) returning id into acc;
+  insert into public.categories (name, kind, keywords, monthly_budget) values ('Jajan', 'expense', array['cilok'], 100000) returning id into src;
+  insert into public.categories (name, kind, keywords, subcategories, monthly_budget) values ('Makanan', 'expense', array['nasi'], array['Warteg'], 500000) returning id into dst;
+  insert into public.transactions (kind, amount, account_id, category_id, occurred_at) values ('expense', 5000, acc, src, now()), ('expense', 7000, acc, src, now());
+  insert into public.transactions (kind, amount, account_id, category_id, subcategory, occurred_at) values ('expense', 3000, acc, src, 'Seblak', now());
+  insert into public.bills (name, amount, category_id) values ('Langganan camilan', 20000, src);
+  insert into public.agent_memory (kind, key, value) values ('merchant_rule', 'cilok mang ujang', jsonb_build_object('category_id', src::text));
+  begin
+    perform public.merge_categories(src, src);
+    raise exception 'gabung ke diri sendiri seharusnya ditolak';
+  exception when invalid_parameter_value then null; end;
+  begin
+    perform public.merge_categories(src, (select id from public.categories where kind = 'income' limit 1));
+    raise exception 'gabung beda jenis seharusnya ditolak';
+  exception when invalid_parameter_value then null; when no_data_found then null; end;
+  r := public.merge_categories(src, dst);
+  if (r ->> 'transactions')::int <> 3 or (r ->> 'bills')::int <> 1 or (r ->> 'memories')::int <> 1 then raise exception 'hitungan gabung salah: %', r; end if;
+  if exists (select 1 from public.categories where id = src) then raise exception 'kategori asal non-bawaan harus terhapus'; end if;
+  if (select count(*) from public.transactions where category_id = dst) <> 3 then raise exception 'transaksi tidak pindah'; end if;
+  if (select count(*) from public.transactions where category_id = dst and subcategory = 'Jajan') <> 2 then raise exception 'nama asal harus jadi subkategori'; end if;
+  if not exists (select 1 from public.transactions where subcategory = 'Seblak') then raise exception 'subkategori lama harus tetap'; end if;
+  select * into t from public.categories where id = dst;
+  if t.monthly_budget <> 600000 or not ('cilok' = any(t.keywords)) or not ('Jajan' = any(t.subcategories)) then raise exception 'kategori tujuan salah: %', row_to_json(t); end if;
+  if (select value ->> 'category_id' from public.agent_memory where key = 'cilok mang ujang') <> dst::text then raise exception 'memori Ra tidak pindah'; end if;
+  if (select balance from public.accounts where id = acc) <> 35000 then raise exception 'saldo berubah karena gabung kategori'; end if;
+  -- kategori bawaan hanya disembunyikan
+  insert into public.categories (slug, name, kind, is_default) values ('t_bawaan', 'Bawaan uji', 'expense', true) returning id into dflt;
+  r := public.merge_categories(dflt, dst);
+  if not (r ->> 'source_hidden')::boolean or not (select is_hidden from public.categories where id = dflt) then raise exception 'kategori bawaan harus disembunyikan'; end if;
+end $$;
+select set_config('request.jwt.claim.sub', '11111111-1111-1111-1111-111111111111', false);
+do $$ begin
+  begin
+    perform public.merge_categories((select id from public.categories limit 1), (select id from public.categories offset 1 limit 1));
+  exception when no_data_found then null; when invalid_parameter_value then null; end;
+  if exists (select 1 from public.categories where name = 'Makanan') then raise exception 'RLS bocor: A melihat kategori B'; end if;
+end $$;
+
 -- anon tidak punya akses
 reset role;
 set role anon;
@@ -264,6 +309,12 @@ do $$ begin
   begin
     perform 1 from public.accounts;
     raise exception 'anon bisa membaca accounts';
+  exception when insufficient_privilege then null; end;
+end $$;
+do $$ begin
+  begin
+    perform public.merge_categories(gen_random_uuid(), gen_random_uuid());
+    raise exception 'anon bisa menjalankan merge_categories';
   exception when insufficient_privilege then null; end;
 end $$;
 do $$ begin
