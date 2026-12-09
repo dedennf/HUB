@@ -909,3 +909,25 @@ Penyimpangan dari konsep:
 - "Masak sendiri" tidak dipisah dari "ditraktir" karena keduanya sama-sama tanpa transaksi. Di wawasan disebut "tanpa transaksi".
 - "Minuman manis" dihitung dari catatan berjenis Minuman, bukan tebakan dari nama item, supaya aturannya bisa diperiksa.
 - Struk pesanan antar tidak otomatis menghasilkan usulan catatan makan saat diunggah. Alur struk (D-46) tetap satu panggilan Gemini, dan isinya ditawarkan lewat daftar "belum dicatat isinya". Ini menghindari dua kartu bertumpuk untuk satu gambar.
+
+## D-79 · Modul Makan & Puasa, Tahap D: rencana makan tanpa Gemini dan pengingat jam makan
+**Status: Diputuskan**
+
+Isi Tahap D:
+- Migrasi `0028_meal_plans.sql`: `meal_plans` (satu rencana per tanggal, `proposed` atau `accepted`) dan `meal_plan_items` (satu slot berisi snapshot item, kunci kandidat, perkiraan harga, akun pembayaran dari riwayat, dan `done_meal_log_id`). Profil makan mendapat `daily_food_budget`, `avoid` (pantangan), dan `remind_meals`. Pemicu menolak slot yang menempel ke rencana orang lain. Pemulihan cadangan dan ekspor mengenali dua tabel baru.
+- **Mesin rencana** `lib/nutrition/planner.ts`, fungsi murni tanpa model:
+  - Kandidat: satu catatan makan = satu kandidat (isi sama digabung), ditambah item katalog. Harga adalah median yang pernah dibayar (transaksi tertaut dibagi ke catatan yang menunjuknya). Tempat dan akun diambil yang paling sering. Kandidat tanpa harga tetap boleh dipilih dan ditandai "harga belum diketahui".
+  - Slot dari jendela makan: awal jendela, camilan di tengah, dan 30 menit sebelum tutup (jendela di bawah 6 jam hanya dua slot). Tanpa puasa: sarapan, siang, camilan, malam.
+  - Skor: jarak ke target energi, lantai energi 90%, kekurangan protein, penalti berat untuk gula, natrium, lemak di atas batas Permenkes 30/2013, kelebihan anggaran, harga tak diketahui, dan menu yang dimakan atau direncanakan dalam 2 hari terakhir. Menu kembar di hari yang sama dilarang.
+  - Pencarian: greedy per slot dengan target dibagi sebanding bobot slot, lalu perbaikan lokal tukar satu slot sampai skor tidak turun. Hasil pasti sama untuk masukan yang sama.
+  - Kalimat penjelasan dari templat (kurang energi, protein di bawah target, batas terlewati, kemarin gula lewat batas, anggaran, harga belum lengkap, pilihan menu masih sedikit).
+- Halaman `/makan/rencana`: pilih tanggal hari ini sampai 6 hari ke depan, Susun rencana, Pakai rencana ini, Ganti per slot (hanya baris itu yang diubah), Sudah makan, Hapus, daftar belanja dari menu tanpa tempat beli, dan tombol "Ide menu baru" yang membuka Ra. `/makan` mendapat kartu "Rencana hari ini" dengan menu berikutnya.
+- **Sudah makan sesuai rencana** (tombol di app dan di notifikasi): satu ketukan mengisi catatan makan dari isi slot, ditambah transaksi Makan & minum bila harga dan akun dari riwayat sudah diketahui, lalu mengakhiri puasa yang berjalan. Ditekan pengguna sendiri, jadi langsung disimpan seperti ketuk cepat lain (bukan Ra yang mengubah data, SPEC 6.3 tetap terpenuhi).
+- Otomasi bawaan baru **Pengingat makan**: di jam tiap menu rencana yang dipakai, lalu 45 menit kemudian bila belum ada catatan makan dalam 90 menit dari jam itu. Dilewati saat jam tenang. Tombol "Sudah makan" ditangani `public/sw.js` lewat `POST /api/makan/aksi` dengan id slot dari url notifikasi. Briefing pagi menyebut rencana makan hari ini.
+- Tool Ra `plan_meals` (tulis, lewat kartu): memanggil mesin yang sama untuk 1 sampai 7 hari, boleh dengan anggaran atau pantangan tambahan. Rencana lama di tanggal yang sama diganti dan bisa dikembalikan dengan undo. Rencana yang sudah ada isinya dimakan tidak ditimpa. Aturan prompt: Ra tidak mengarang rencana sendiri. Ide menu baru disimpan dulu lewat `save_food`.
+
+Penyimpangan dari konsep:
+- Kombinasi dasar TKPI berpola Isi Piringku belum ada karena seed TKPI ditunda (D-77). Kandidat hanya dari catatan makan dan katalog, sehingga di minggu awal rencana bisa berulang. Halaman menyebutnya terus terang dan menawarkan "Ide menu baru".
+- Penyesuaian dengan jadwal Kalender (bekal praktis di hari kuliah pagi atau lapangan) dan tombol "Tunda 15 menit" belum dibuat.
+- `swap_planned_meal` tidak dibuat sebagai tool Ra. Tombol Ganti di halaman memakai mesin yang sama tanpa Gemini, dan permintaan ganti lewat chat cukup menyusun ulang dengan `plan_meals` beserta pantangan tambahan.
+- Daftar belanja berupa jumlah gram per bahan dari menu masak sendiri. Perkiraan biaya belanja menunggu data harga bahan.

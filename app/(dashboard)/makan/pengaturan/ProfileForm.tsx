@@ -7,6 +7,7 @@ export type ProfileValues = {
   sex: string; birth_date: string; height_cm: string; weight_kg: string; goal: 'maintain' | 'lose_slow'; target_water_ml: string;
   fasting_enabled: boolean; fasting_protocol: FastingProtocol; eat_start: string; eat_end: string; acked: boolean;
   remind_window_open: boolean; remind_window_close: boolean; remind_water: boolean; water_interval_min: number; water_start: string; water_end: string;
+  daily_food_budget: string; avoid: string; remind_meals: boolean;
 };
 
 function Toggle({ name, label, detail, defaultChecked }: { name: string; label: string; detail?: string; defaultChecked: boolean }) {
@@ -83,6 +84,16 @@ export function ProfileForm({ v, waterHint }: { v: ProfileValues; waterHint: num
         )}
       </fieldset>
 
+      <fieldset className="card flex flex-col gap-3 p-4">
+        <legend className="sr-only">Rencana makan</legend>
+        <h2 className="h-section">Rencana makan</h2>
+        <label><span className="label">Anggaran makan per hari (Rp, boleh kosong)</span>
+          <input name="daily_food_budget" inputMode="numeric" defaultValue={v.daily_food_budget} placeholder="mis. 45000" className="input" /></label>
+        <label><span className="label">Pantangan, pisahkan dengan koma</span>
+          <input name="avoid" defaultValue={v.avoid} placeholder="mis. udang, gorengan" maxLength={300} className="input" /></label>
+        <p className="text-[12px] text-muted">Rencana disusun Kompas dari menu yang pernah kamu catat dan katalog, tanpa Gemini. Menu yang mengandung kata pantangan tidak dipilih.</p>
+      </fieldset>
+
       <fieldset className="card flex flex-col p-4">
         <legend className="sr-only">Pengingat</legend>
         <h2 className="h-section mb-1">Pengingat</h2>
@@ -90,6 +101,7 @@ export function ProfileForm({ v, waterHint }: { v: ProfileValues; waterHint: num
           <Toggle name="remind_window_open" label="Jendela makan dibuka" detail="Di jam mulai makan, dengan tombol Akhiri puasa" defaultChecked={v.remind_window_open} />
           <Toggle name="remind_window_close" label="Satu jam sebelum jendela tutup" defaultChecked={v.remind_window_close} />
           <Toggle name="remind_water" label="Pengingat minum" detail="Juga saat puasa. Dilewati kalau baru minum dalam 60 menit." defaultChecked={v.remind_water} />
+          <Toggle name="remind_meals" label="Waktu makan dari rencana" detail="Di jam tiap menu, lalu 45 menit sesudahnya bila belum dicatat" defaultChecked={v.remind_meals} />
         </div>
         <div className="mt-2 grid grid-cols-3 gap-3">
           <label><span className="label">Setiap</span>

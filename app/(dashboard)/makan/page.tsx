@@ -12,12 +12,16 @@ import { db } from '@/lib/data';
 import { AKG_SOURCE, akgTargets, waterTarget } from '@/lib/nutrition/akg';
 import { fastingView, formatDuration } from '@/lib/nutrition/fasting';
 import { dayBars, fmtNum, goalTargets, MEAL_LABEL, sumItems } from '@/lib/nutrition/meals';
-import { getNutritionProfile, getOpenFast, mealsOn, recentFasts, unloggedFoodTx, waterOn, type MealLog } from '@/lib/nutrition/store';
+import { getNutritionProfile, getOpenFast, getPlan, mealsOn, recentFasts, unloggedFoodTx, waterOn, type MealLog } from '@/lib/nutrition/store';
 import { addDays, formatDateId, todayIso, zonedParts, zonedToIso } from '@/lib/time';
-import { addWaterAction, deleteMealAction, deleteWaterAction, repeatMealAction } from './actions';
+import { addWaterAction, deleteMealAction, deleteWaterAction, donePlanItemAction, repeatMealAction } from './actions';
 
 export const metadata: Metadata = { title: 'Makan & puasa' };
 const clock = (iso: string) => zonedParts(iso).time.replace(':', '.');
+const addMinutes = (hhmm: string, d: number) => {
+  const m = Math.max(0, Number(hhmm.slice(0, 2)) * 60 + Number(hhmm.slice(3, 5)) + d);
+  return `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+};
 
 /** Modul Makan & Puasa: puasa dan air minum (D-76), catatan makan dan ringkasan gizi (D-77). */
 export default async function MakanPage() {
@@ -29,6 +33,9 @@ export default async function MakanPage() {
     getNutritionProfile(s), getOpenFast(s), recentFasts(s, 7), waterOn(s, today), mealsOn(s, today), mealsOn(s, addDays(today, -1)),
     unloggedFoodTx(s, zonedToIso(addDays(today, -2)), 3),
   ]);
+  const plan = await getPlan(s, today);
+  const nowHm = zonedParts(now.toISOString()).time;
+  const nextPlanned = plan?.status === 'accepted' ? plan.items.find((i) => !i.done_meal_log_id && i.slot_time >= addMinutes(nowHm, -60)) ?? null : null;
   const view = fastingView(profile, open, now);
   const target = waterTarget(profile, today);
   const akg = akgTargets(profile?.sex, profile?.birth_date, today);
@@ -67,6 +74,37 @@ export default async function MakanPage() {
           <Link href="/makan/pengaturan" className="btn">Atur jadwal</Link>
         </div>
       ) : null}
+
+      <Section title="Rencana hari ini">
+        <div className="card flex flex-col items-start gap-2 p-4">
+          {!plan ? (
+            <>
+              <span className="text-[13px] leading-snug text-muted">Belum ada rencana. Kompas bisa menyusunnya dari menu yang pernah kamu catat, tanpa Gemini.</span>
+              <Link href="/makan/rencana" className="btn">Susun rencana</Link>
+            </>
+          ) : plan.status === 'proposed' ? (
+            <>
+              <span className="text-[13px] text-muted">Ada usulan rencana yang belum dipakai.</span>
+              <Link href="/makan/rencana" className="btn">Lihat usulan</Link>
+            </>
+          ) : nextPlanned ? (
+            <>
+              <span className="text-[12px] font-semibold text-muted">Berikutnya · {nextPlanned.slot_time.replace(':', '.')}</span>
+              <span className="font-display text-[15px] font-bold">{nextPlanned.label}</span>
+              <span className="text-[12px] text-muted">±{fmtNum(nextPlanned.energy_kcal)} kkal{nextPlanned.place ? ` · ${nextPlanned.place}` : ''}{nextPlanned.est_price != null ? ` · ±${formatRp(nextPlanned.est_price)}` : ''}</span>
+              <div className="flex flex-wrap gap-2">
+                <form action={donePlanItemAction}><input type="hidden" name="id" value={nextPlanned.id} /><button className="btn btn-primary">Sudah makan</button></form>
+                <Link href="/makan/rencana" className="btn">Lihat semua</Link>
+              </div>
+            </>
+          ) : (
+            <>
+              <span className="text-[13px] text-muted">Semua menu rencana hari ini sudah lewat atau dicatat.</span>
+              <Link href={`/makan/rencana?tanggal=${addDays(today, 1)}`} className="btn">Rencana besok</Link>
+            </>
+          )}
+        </div>
+      </Section>
 
       <Section title="Gizi hari ini">
         <NutritionSummary totals={totals} bars={dayBars(totals, targets)} source={targets ? (profile?.goal === 'lose_slow' ? `${AKG_SOURCE}, mode turun pelan` : AKG_SOURCE) : null} />

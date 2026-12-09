@@ -37,14 +37,14 @@ Yang tetap **tidak** dibuat (keputusan pemilik di SPEC 1, tidak berubah): kalkul
 | Fase | Nama | Inti | Perkiraan ukuran |
 |---|---|---|---|
 | 9 | Fondasi Kokoh | lunasi utang v1, ukur pemakaian Gemini, cadangan otomatis | sedang |
-| 9b | Makan & Puasa | puasa terjadwal, air minum, catat gizi, sambungan uang makan, rencana menu tanpa Gemini (`docs/KONSEP-MAKAN.md`, D-76 sampai D-78) | sedang, 4 tahap |
+| 9b | Makan & Puasa | puasa terjadwal, air minum, catat gizi, sambungan uang makan, rencana menu tanpa Gemini (`docs/KONSEP-MAKAN.md`, D-76 sampai D-79) | sedang, 4 tahap |
 | 10 | Ruang Skripsi | struktur bab, peta jalan menuju sidang, bimbingan jadi tugas | besar |
 | 11 | Pustaka Cerdas | cari dan verifikasi literatur lewat API terbuka, matriks literatur, ekspor sitasi | besar |
 | 12 | Ra Pengulas | ulasan paragraf, cek klaim terhadap pustaka, abstrak bahasa Inggris | sedang |
 | 13 | Ra Perencana | blok waktu menulis, tinjauan mingguan lintas modul | sedang |
 | 14 | Log Pengolahan Data (opsional) | catatan langkah, parameter, dan uji akurasi pengolahan data untuk Bab III dan IV | sedang |
 
-Fase 9b ditambahkan atas permintaan pemilik (2026-12-07) dan dikerjakan per tahap sebelum Fase 10. Tahap A selesai (D-76), Tahap B selesai tanpa seed TKPI (D-77), Tahap C selesai (D-78), Tahap D menyusul. Fase 9 wajib lebih dulu. Fase 10 dan 11 adalah inti v2. Fase 12 bergantung pada 11 (butuh pustaka yang terverifikasi). Fase 13 bisa disisipkan kapan saja setelah 10.
+Fase 9b ditambahkan atas permintaan pemilik (2026-12-07) dan dikerjakan per tahap sebelum Fase 10. Tahap A selesai (D-76), Tahap B selesai tanpa seed TKPI (D-77), Tahap C selesai (D-78), Tahap D selesai (D-79). Seed TKPI menunggu akses ke sumbernya. Fase 9 wajib lebih dulu. Fase 10 dan 11 adalah inti v2. Fase 12 bergantung pada 11 (butuh pustaka yang terverifikasi). Fase 13 bisa disisipkan kapan saja setelah 10.
 
 ---
 

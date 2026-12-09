@@ -21,6 +21,7 @@ export default async function MakanPengaturanPage() {
     eat_start: hhmm(p?.eat_start ?? '12:00'), eat_end: hhmm(p?.eat_end ?? '20:00'), acked: !!p?.safety_ack_at,
     remind_window_open: p?.remind_window_open ?? true, remind_window_close: p?.remind_window_close ?? true, remind_water: p?.remind_water ?? true,
     water_interval_min: p?.water_interval_min ?? 120, water_start: hhmm(p?.water_start ?? '07:00'), water_end: hhmm(p?.water_end ?? '22:00'),
+    daily_food_budget: p?.daily_food_budget?.toString() ?? '', avoid: (p?.avoid ?? []).join(', '), remind_meals: p?.remind_meals ?? true,
   };
   return (
     <div className="flex max-w-2xl flex-col gap-4">

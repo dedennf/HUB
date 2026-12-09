@@ -3,9 +3,10 @@ import { z } from 'zod';
 import { AKG_SOURCE, akgTargets, DAILY_LIMITS, waterTarget } from '../../nutrition/akg';
 import { fastingView, formatDuration, PROTOCOLS } from '../../nutrition/fasting';
 import { goalTargets, itemLine, MEAL_LABEL, mealTypeFor, NUTRIENTS, per100From, scaleNutrients, sumItems, fmtNum, type MealType, type Nutrients } from '../../nutrition/meals';
-import { foodCategoryId, getFood, getNutritionProfile, getOpenFast, insertMeal, mealsOn, searchFoods, targetHoursFor, unloggedFoodTx, waterOn, type Food, type NewMealItem } from '../../nutrition/store';
+import { foodCategoryId, getFood, getPlan, planItemRows, getNutritionProfile, getOpenFast, insertMeal, mealsOn, searchFoods, targetHoursFor, unloggedFoodTx, waterOn, type Food, type NewMealItem } from '../../nutrition/store';
 import { addDays, zonedParts, zonedToIso } from '../../time';
-import { insertRow, isErr, money, rp, toIso, updateRow, when } from './common';
+import { dateStr, insertRow, isErr, money, rp, toIso, updateRow, when } from './common';
+import { buildPlans } from '../../nutrition/plan-service';
 import { addTransaction } from './finance';
 import { fail, type ReadTool, type UndoOp, type WriteTool } from './types';
 
@@ -293,4 +294,67 @@ export const saveFood: WriteTool<typeof foodParams, FoodResolved> = {
   },
 };
 
-export const nutritionTools = [getNutritionToday, logWater, startFast, endFast, searchFood, logMeal, saveFood];
+// ---------- Tahap D (D-79) ----------
+
+const planParams = z.object({
+  start: dateStr('Tanggal pertama rencana, kosongkan untuk besok').optional(),
+  days: z.preprocess((v) => (typeof v === 'string' ? Number(v) : v), z.number().int().min(1).max(7)).optional().describe('Jumlah hari, 1 sampai 7. Bawaan 1'),
+  budget: money('Anggaran makan per hari bila pengguna menyebut angka lain dari profil').optional(),
+  avoid: z.array(z.string().min(2).max(40)).max(10).optional().describe('Pantangan tambahan untuk rencana ini saja, mis. ["gorengan"]'),
+});
+type PlanResolved = { days: { date: string; plan: Record<string, unknown>; items: Record<string, unknown>[] }[] };
+
+export const planMeals: WriteTool<typeof planParams, PlanResolved> = {
+  name: 'plan_meals', module: 'nutrition', permission: 'write',
+  description: 'Susun rencana makan 1 sampai 7 hari dengan mesin rencana Kompas (tanpa model): memilih dari menu yang pernah dicatat dan katalog, mengikuti jendela makan, target gizi, batas gula/natrium/lemak, anggaran, dan pantangan. Jangan mengarang menu sendiri di sini. Rencana lama di tanggal yang sama diganti.',
+  parameters: planParams,
+  async prepare(ctx, a) {
+    const start = a.start ?? addDays(ctx.today, 1);
+    if (start < ctx.today || start > addDays(ctx.today, 7)) return fail('Rencana hanya untuk hari ini sampai 7 hari ke depan.', { field: 'start' });
+    const dates = Array.from({ length: a.days ?? 1 }, (_, i) => addDays(start, i)).filter((d) => d <= addDays(ctx.today, 7));
+    for (const d of dates) {
+      const old = await getPlan(ctx.db, d);
+      if (old?.items.some((i) => i.done_meal_log_id)) return fail(`Rencana ${d} sudah ada yang dimakan, jadi tidak diganti. Pilih tanggal lain.`, { field: 'start' });
+    }
+    const { plans, inputs } = await buildPlans(ctx.db, dates, ctx.today, { budget: a.budget, avoid: a.avoid });
+    if (plans.every((p) => p.slots.every((s) => !s.candidate))) return fail('Belum ada menu yang dikenal. Minta pengguna mencatat makan beberapa hari atau mengisi katalog dulu.');
+    const days = plans.map((p, i) => ({
+      date: p.date,
+      plan: { plan_date: p.date, status: 'accepted', notes: p.notes, energy_target: inputs[i].targets?.energy_kcal ?? null, budget: inputs[i].budget },
+      items: planItemRows(p, '00000000-0000-0000-0000-000000000000').map(({ meal_plan_id: _m, ...r }) => { void _m; return r; }),
+    }));
+    const first = plans[0];
+    const kcal = Math.round(first.totals.energy_kcal);
+    return {
+      ok: true,
+      summary: `Rencana makan · ${dates.length === 1 ? dates[0] : `${dates[0]} sampai ${dates[dates.length - 1]}`} · ${dates.length} hari · ${first.slots.filter((s) => s.candidate).map((s) => `${s.time.replace(':', '.')} ${s.candidate!.label}`).join(', ').slice(0, 140)} · ±${fmtNum(kcal)} kkal/hari pertama`,
+      resolved: { days },
+      warning: first.notes.join(' ') || undefined,
+    };
+  },
+  async commit(ctx, r) {
+    const ops: UndoOp[] = [];
+    for (const d of r.days) {
+      const { data: old } = await ctx.db.from('meal_plans').select('*').eq('plan_date', d.date).maybeSingle();
+      if (old) {
+        const { data: oldItems } = await ctx.db.from('meal_plan_items').select('*').eq('meal_plan_id', old.id);
+        // urutan dibalik saat undo: hapus rencana baru, pulihkan rencana lama, lalu itemnya
+        const strip = (x: Record<string, unknown>) => { const { user_id: _u, created_at: _c, ...rest } = x; void _u; void _c; return rest; };
+        for (const it of oldItems ?? []) ops.push({ op: 'restore', table: 'meal_plan_items', row: strip(it) });
+        ops.push({ op: 'restore', table: 'meal_plans', row: strip(old) });
+        const del = await ctx.db.from('meal_plans').delete().eq('id', old.id);
+        if (del.error) return fail(`Gagal mengganti rencana ${d.date}: ${del.error.message}`);
+      }
+      const p = await insertRow(ctx, 'meal_plans', d.plan);
+      if (isErr(p)) return p;
+      if (d.items.length) {
+        const res = await ctx.db.from('meal_plan_items').insert(d.items.map((it) => ({ ...it, meal_plan_id: p.id })));
+        if (res.error) { await ctx.db.from('meal_plans').delete().eq('id', p.id); return fail(`Gagal menyimpan rencana ${d.date}: ${res.error.message}`); }
+      }
+      ops.push(p.undo);
+    }
+    return { ok: true, data: { dates: r.days.map((d) => d.date) }, undo: { ops } };
+  },
+};
+
+export const nutritionTools = [getNutritionToday, logWater, startFast, endFast, searchFood, logMeal, saveFood, planMeals];

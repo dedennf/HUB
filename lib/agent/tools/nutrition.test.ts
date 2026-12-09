@@ -1,7 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { describe, expect, it, vi } from 'vitest';
 import { addTransaction } from './finance';
-import { logMeal, saveFood } from './nutrition';
+import { logMeal, planMeals, saveFood } from './nutrition';
 import type { ToolCtx } from './types';
 
 /** Supabase tiruan: setiap query ke tabel mengembalikan baris yang disiapkan (maybeSingle: baris pertama atau null). */
@@ -9,7 +9,7 @@ function fakeDb(tables: Record<string, Record<string, unknown>[]>): SupabaseClie
   const q = (rows: Record<string, unknown>[]) => {
     let out = rows;
     const chain: Record<string, unknown> = {
-      select: () => chain, is: () => chain, or: () => chain, order: () => chain, limit: () => chain,
+      select: () => chain, is: () => chain, or: () => chain, order: () => chain, limit: () => chain, gte: () => chain, lt: () => chain, lte: () => chain, in: () => chain,
       eq: (col: string, v: unknown) => { out = out.filter((r) => r[col] === v); return chain; },
       maybeSingle: async () => ({ data: out[0] ?? null, error: null }),
       then: (ok: (v: unknown) => unknown) => Promise.resolve({ data: out, error: null }).then(ok),
@@ -93,5 +93,31 @@ describe('save_food (D-77)', () => {
   it('energi per 100 g yang mustahil ditolak (takaran saji salah baca)', async () => {
     const r = await saveFood.prepare(ctx(), { name: 'Keripik', serving_g: 2, energy_kcal: 150, source: 'label' });
     expect(r).toMatchObject({ ok: false, field: 'serving_g' });
+  });
+});
+
+describe('plan_meals (D-79)', () => {
+  const items = (name: string, kcal: number, protein: number) => [{ id: `i-${name}`, food_id: null, name, grams: 300, estimate: true, energy_kcal: kcal, protein_g: protein, fat_g: 20, carb_g: 100, fiber_g: 3, sugar_g: 5, sodium_mg: 500 }];
+  const meals = [
+    { id: 'm1', eaten_at: '2026-12-05T05:00:00Z', meal_type: 'lunch', source: 'agent', note: null, transaction_id: 't1', transactions: { amount: 18000, merchant: 'Warteg A', account_id: 'acc1' }, meal_log_items: items('Nasi ayam', 750, 30) },
+    { id: 'm2', eaten_at: '2026-12-05T12:00:00Z', meal_type: 'dinner', source: 'agent', note: null, transaction_id: null, transactions: null, meal_log_items: items('Pecel lele', 800, 32) },
+    { id: 'm3', eaten_at: '2026-12-06T09:00:00Z', meal_type: 'snack', source: 'agent', note: null, transaction_id: null, transactions: null, meal_log_items: items('Pisang', 180, 2) },
+  ];
+  const profile = { id: 'p1', sex: 'male', birth_date: '2004-05-10', height_cm: null, weight_kg: null, goal: 'maintain', target_water_ml: null, fasting_enabled: true, fasting_protocol: '16_8', eat_start: '12:00:00', eat_end: '20:00:00', daily_food_budget: null, avoid: [], remind_meals: true };
+
+  it('menyusun dari menu sendiri dengan slot jendela makan, harga dan akun dari riwayat', async () => {
+    const r = await planMeals.prepare(ctx({ nutrition_profiles: [profile], meal_logs: meals, foods: [], meal_plans: [] }), { start: '2026-12-08' });
+    if (!r.ok) throw new Error(r.error);
+    expect(r.resolved.days).toHaveLength(1);
+    const rows = r.resolved.days[0].items;
+    expect(rows.map((x) => x.slot_time)).toEqual(['12:00', '16:00', '19:30']);
+    expect(rows.find((x) => x.label === 'Nasi ayam')).toMatchObject({ est_price: 18000, account_id: 'acc1', place: 'Warteg A' });
+    expect(rows.find((x) => x.slot_time === '16:00')).toMatchObject({ label: 'Pisang' });
+    expect(r.summary).toMatch(/^Rencana makan · 2026-12-08 · 1 hari · 12\.00 /);
+  });
+
+  it('tanpa menu dikenal ditolak, tanggal lewat ditolak', async () => {
+    expect((await planMeals.prepare(ctx({ nutrition_profiles: [profile], meal_logs: [], foods: [], meal_plans: [] }), {})).ok).toBe(false);
+    expect(await planMeals.prepare(ctx(), { start: '2026-12-01' })).toMatchObject({ ok: false, field: 'start' });
   });
 });

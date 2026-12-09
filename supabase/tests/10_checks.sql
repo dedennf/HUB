@@ -219,6 +219,44 @@ begin
   if (select balance from public.accounts where id = acc) <> 150000 then raise exception 'saldo B salah setelah hapus transaksi makan'; end if;
 end $$;
 
+-- Rencana makan (0028): satu rencana per tanggal, slot hanya ke rencana sendiri, hapus rencana ikut hapus slot, RLS, pemulihan.
+reset role;
+set role authenticated;
+select set_config('request.jwt.claim.sub', '22222222-2222-2222-2222-222222222222', false);
+do $$
+declare p uuid; r jsonb;
+begin
+  update public.nutrition_profiles set daily_food_budget = 45000, avoid = array['udang'], remind_meals = true;
+  insert into public.meal_plans (plan_date, status, notes) values ('2026-12-10', 'accepted', array['Kurang ±200 kkal']) returning id into p;
+  insert into public.meal_plan_items (meal_plan_id, slot_time, meal_type, label, candidate_key, items, energy_kcal, est_price)
+    values (p, '12:00', 'lunch', 'Nasi, ayam bakar', 'ayam bakar + nasi', '[{"name":"Nasi","grams":150,"energy_kcal":200}]', 650, 18000);
+  begin
+    insert into public.meal_plans (plan_date) values ('2026-12-10');
+    raise exception 'dua rencana di tanggal sama seharusnya ditolak';
+  exception when unique_violation then null; end;
+  begin
+    insert into public.meal_plan_items (meal_plan_id, slot_time, meal_type, label, candidate_key, items, energy_kcal) values (p, '16:00', 'snack', 'x', 'x', '[]', 10);
+    raise exception 'slot tanpa item seharusnya ditolak';
+  exception when check_violation then null; end;
+  r := public.restore_kompas_backup(jsonb_build_object('tables', jsonb_build_object(
+    'meal_plan_items', jsonb_build_array(jsonb_build_object('id', 'cccccccc-0000-0000-0000-0000000000f2', 'meal_plan_id', 'cccccccc-0000-0000-0000-0000000000f1', 'slot_time', '19:30', 'meal_type', 'dinner', 'label', 'Pecel lele', 'candidate_key', 'pecel lele', 'items', '[{"name":"Pecel lele","grams":300,"energy_kcal":800}]'::jsonb, 'energy_kcal', 800)),
+    'meal_plans', jsonb_build_array(jsonb_build_object('id', 'cccccccc-0000-0000-0000-0000000000f1', 'plan_date', '2026-12-01', 'status', 'accepted')))));
+  if (r ->> 'meal_plans')::int <> 1 or (r ->> 'meal_plan_items')::int <> 1 then raise exception 'pemulihan rencana makan salah: %', r; end if;
+  delete from public.meal_plans where id = p;
+  if exists (select 1 from public.meal_plan_items where meal_plan_id = p) then raise exception 'slot harus ikut terhapus bersama rencana'; end if;
+end $$;
+select set_config('request.jwt.claim.sub', '11111111-1111-1111-1111-111111111111', false);
+do $$ begin
+  if exists (select 1 from public.meal_plans) or exists (select 1 from public.meal_plan_items) then raise exception 'RLS bocor: A melihat rencana makan B'; end if;
+  begin
+    insert into public.meal_plan_items (meal_plan_id, slot_time, meal_type, label, candidate_key, items, energy_kcal)
+      values ('cccccccc-0000-0000-0000-0000000000f1', '12:00', 'lunch', 'susupan', 'susupan', '[{"name":"x","grams":1,"energy_kcal":1}]', 1);
+    raise exception 'A bisa menempelkan slot ke rencana B';
+  exception when raise_exception then
+    if sqlerrm not like 'Rencana makan tidak ditemukan%' then raise; end if;
+  end;
+end $$;
+
 -- anon tidak punya akses
 reset role;
 set role anon;
