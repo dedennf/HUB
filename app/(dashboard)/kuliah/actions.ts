@@ -19,3 +19,17 @@ export async function setTaskDone(id: string, done: boolean): Promise<{ ok: bool
   revalidatePath('/', 'layout');
   return { ok: true };
 }
+
+const subInput = z.object({ parent_id: z.uuid(), title: z.string().trim().min(1, 'Judul subtugas wajib diisi.').max(160) });
+
+/** Tambah subtugas dari halaman ubah tugas (D-81). Satu tingkat saja: induknya harus tugas utama. */
+export async function addSubtask(formData: FormData): Promise<void> {
+  await requireUser();
+  const v = subInput.safeParse({ parent_id: formData.get('parent_id'), title: formData.get('title') });
+  if (!v.success) return;
+  const supabase = await createClient();
+  const { data: parent } = await supabase.from('tasks').select('id,course_id,kind,parent_id').eq('id', v.data.parent_id).maybeSingle();
+  if (!parent || parent.parent_id) return;
+  await supabase.from('tasks').insert({ parent_id: parent.id, title: v.data.title, course_id: parent.course_id, kind: parent.kind, priority: 'medium', status: 'todo' });
+  revalidatePath('/', 'layout');
+}

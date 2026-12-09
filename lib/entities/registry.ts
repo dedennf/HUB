@@ -91,6 +91,7 @@ const task: EntityDef = {
     { name: 'description', label: 'Catatan', type: 'textarea' },
   ],
   defaults: { kind: 'assignment', priority: 'medium', status: 'todo' },
+  deleteNote: 'Subtugasnya ikut terhapus.',
   schema: z.object({
     title: f.text('Judul', 160), course_id: f.optUuid(), kind: f.choice(values(TASK_KIND)), priority: f.choice(values(PRIORITY)),
     status: f.choice(values(TASK_STATUS)), due_date: f.optDate(), due_time: f.optTime(), work_date: f.optDate(),

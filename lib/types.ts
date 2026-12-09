@@ -32,6 +32,7 @@ export type CourseSchedule = { id: string; course_id: string; weekday: number; s
 export type Task = {
   id: string; course_id: string | null; parent_id: string | null; title: string; kind: string; priority: string;
   due_at: string | null; status: 'todo' | 'in_progress' | 'done' | 'overdue'; description: string | null;
+  completed_at?: string | null;
 };
 export type TaskWorkSlot = { id: string; task_id: string; start_at: string; end_at: string };
 export type Holiday = { id: string; name: string; start_date: string; end_date: string | null };

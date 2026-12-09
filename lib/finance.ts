@@ -99,6 +99,15 @@ export function cashflow(txs: TxLite[]): { income: number; expense: number; net:
   return { income, expense, net: income - expense };
 }
 
+export type MonthFlow = { ym: string; income: number; expense: number; net: number };
+
+/** Cashflow per bulan (YYYY-MM, zona WIB) untuk daftar bulan berurutan (D-81). Bulan tanpa transaksi bernilai 0. */
+export function cashflowByMonth(txs: TxLite[], months: string[]): MonthFlow[] {
+  const by = new Map<string, TxLite[]>(months.map((m) => [m, []]));
+  for (const t of txs) by.get(zonedParts(t.occurred_at).date.slice(0, 7))?.push(t);
+  return months.map((ym) => ({ ym, ...cashflow(by.get(ym)!) }));
+}
+
 export type BudgetLine = { category: Category; spent: number; budget: number; ratio: number; perDayLeft: number | null };
 
 /** Budget bulanan per kategori yang punya monthly_budget. daysLeft termasuk hari ini. */

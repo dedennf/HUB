@@ -86,3 +86,22 @@ describe('pinjam-meminjam tidak dihitung (D-74)', async () => {
     expect(safeToSpend([cat], [...txs, t('expense', 999, 'd2')], '2026-12-02', (x) => x.occurred_at.slice(0, 10))!.remaining).toBe(950_000);
   });
 });
+
+describe('cashflow per bulan (D-81)', () => {
+  it('mengelompokkan per bulan WIB, bulan kosong bernilai 0, transfer dan pinjaman tidak dihitung', async () => {
+    const { cashflowByMonth } = await import('./finance');
+    const tx = (kind: string, amount: number, occurred_at: string, debt_id: string | null = null) => ({ kind, amount, account_id: 'a', to_account_id: null, category_id: null, occurred_at, debt_id }) as never;
+    const r = cashflowByMonth([
+      tx('income', 1_000_000, '2026-10-31T17:30:00Z'), // 1 Nov 00.30 WIB
+      tx('expense', 200_000, '2026-11-10T05:00:00Z'),
+      tx('transfer', 50_000, '2026-11-11T05:00:00Z'),
+      tx('income', 300_000, '2026-11-12T05:00:00Z', 'd1'),
+      tx('expense', 80_000, '2026-12-02T05:00:00Z'),
+    ], ['2026-10', '2026-11', '2026-12']);
+    expect(r).toEqual([
+      { ym: '2026-10', income: 0, expense: 0, net: 0 },
+      { ym: '2026-11', income: 1_000_000, expense: 200_000, net: 800_000 },
+      { ym: '2026-12', income: 0, expense: 80_000, net: -80_000 },
+    ]);
+  });
+});

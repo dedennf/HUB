@@ -5,15 +5,16 @@ import { redirect } from 'next/navigation';
 import { AccountRow } from '@/components/ui/AccountRow';
 import { Balance } from '@/components/ui/Balance';
 import { CashflowCard } from '@/components/ui/CashflowCard';
+import { CashflowHistory } from '@/components/ui/CashflowHistory';
 import { PersonRow } from '@/components/ui/PersonRow';
 import { PlanRow } from '@/components/ui/PlanRow';
 import { AddButton, EmptyState, PageHeader, Section } from '@/components/ui/Section';
 import { SegmentedTabs } from '@/components/ui/SegmentedTabs';
 import {
-  db, getAccounts, getBills, getCategories, getDebts, getInvestments, getSavingsGoals, getSinkingFunds, getTransactionsInMonth,
+  db, getAccounts, getAllTransactionsSince, getBills, getCategories, getDebts, getInvestments, getSavingsGoals, getSinkingFunds, getTransactionsInMonth,
   getTransactionsSince,
 } from '@/lib/data';
-import { accountChange, budgetLines, cashflow, daysLeftInMonth } from '@/lib/finance';
+import { accountChange, budgetLines, cashflow, cashflowByMonth, daysLeftInMonth } from '@/lib/finance';
 import { formatDayMonth, formatDayShort, formatMonthYear, formatRp, formatRpShort } from '@/lib/format';
 import { diffDays, todayIso, zonedParts } from '@/lib/time';
 import type { Account, Category, Transaction } from '@/lib/types';
@@ -63,10 +64,14 @@ export default async function UangPage({ searchParams }: PageProps<'/keuangan'>)
 
 async function Ringkasan({ accounts, today }: { accounts: Account[]; today: string }) {
   const s = await db();
-  const [monthTxs, goals, sinking, debts] = await Promise.all([
-    getTransactionsSince(s, `${today.slice(0, 7)}-01`), getSavingsGoals(s), getSinkingFunds(s), getDebts(s),
+  const ym = today.slice(0, 7);
+  const months = [-5, -4, -3, -2, -1, 0].map((n) => shiftMonth(ym, n));
+  const [sixTxs, goals, sinking, debts] = await Promise.all([
+    getAllTransactionsSince(s, `${months[0]}-01`), getSavingsGoals(s), getSinkingFunds(s), getDebts(s),
   ]);
-  const flow = cashflow(monthTxs);
+  const history = cashflowByMonth(sixTxs, months);
+  const flow = history[history.length - 1];
+  const monthTxs = sixTxs.filter((t) => zonedParts(t.occurred_at).date.slice(0, 7) === ym);
   const active = accounts.filter((a) => !a.is_archived);
   const archived = accounts.filter((a) => a.is_archived);
   const receivables = debts.filter((d) => d.direction === 'receivable' && d.amount > d.paid_amount).length;
@@ -78,6 +83,7 @@ async function Ringkasan({ accounts, today }: { accounts: Account[]; today: stri
   return (
     <>
       <CashflowCard monthLabel={formatMonthYear(today).split(' ')[0]} income={flow.income} expense={flow.expense} daysLeft={daysLeftInMonth(today)} />
+      {history.some((m) => m.ym !== ym && (m.income || m.expense)) && <CashflowHistory months={history} currentYm={ym} />}
       <Section title="Akun saya" action={active.length ? <Link href="/keuangan/cocokkan" className="btn">Cocokkan saldo</Link> : undefined}>
         {active.length ? (
           <div className="card rows overflow-hidden">
