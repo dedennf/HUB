@@ -1037,3 +1037,26 @@ Aturan tambahannya:
 - durasi satu sesi dibatasi 4 jam di statistik, supaya sesi yang lupa diakhiri tidak menggelembungkan angka
 
 Penyimpangan dari ROADMAP: sesi hanya menyentuh bab, bukan `research_targets`. Sesi tidak punya tautan ke target, dan menebak target dari nama bab berisiko salah.
+
+## D-85: Fase 10 Tahap C, bimbingan jadi tugas dan literatur per bab
+**Status: Diputuskan**
+
+**Data (migrasi 0032).**
+- `supervisions.action_items` (jsonb array, maks 50) berisi `{ text, task_id, chapter_id }` sesuai ROADMAP. Status selesai tidak disalin ke sini, tetapi dibaca dari tugasnya. Butir yang tugasnya sudah dihapus dianggap sudah ditangani.
+- `readings.linked_chapter_ids` (uuid[], indeks GIN) melengkapi `linked_target_ids` dan `linked_idea_ids`.
+- Kolom baru dibaca lewat kueri terpisah yang tahan gagal (`supervisionItems`, `readingsPerChapter`), supaya Beranda dan Riset tetap terbuka bila migrasi belum dijalankan.
+
+**Tool Ra `split_supervision_to_tasks`** (tulis, lewat kartu konfirmasi):
+- Mengambil bimbingan menurut id, tanggal, atau yang terakhir.
+- Butirnya dari argumen `items` yang dirapikan Ra, atau dipecah otomatis (`splitPoints`) per baris, nomor, poin, dan titik koma.
+- Bab ditebak dari "Bab II", "bab 3", nomor subbab "1.4", atau judul subbab dan bab. Nomor bab dari Ra lebih diutamakan.
+- Tenggat sehari sebelum bimbingan berikutnya, atau seminggu setelah bimbingan bila belum dijadwalkan, minimal besok.
+- Satu kartu memuat semua tugas ("Revisi: ..."). Undo menghapus tugas-tugasnya dan mengembalikan `action_items`, sehingga `supervisions` masuk daftar tabel yang bisa di-undo.
+- Penjaga tugas ganda: butir yang teksnya sama dengan butir bertugas dilewati. Pemecahan otomatis ditolak bila sebagian poin sudah jadi tugas, karena teks yang dirapikan Ra tidak bisa dicocokkan ke teks asli.
+- Prompt Ra meminta tool ini dipakai, bukan `add_task` satu per satu.
+
+**UI.**
+- Halaman ubah bimbingan punya bagian Poin revisi berisi daftar butir dengan status tugas dan babnya, plus tombol "Pecah jadi tugas lewat Ra" yang membuka Ra dengan kalimat siap kirim. Pemecahan sengaja tidak dibuat sebagai tombol langsung, supaya pengguna melihat semua tugas di kartu sebelum disimpan (ROADMAP: lewat kartu konfirmasi). Jumlah "belum jadi tugas" diperkirakan dari selisih jumlah poin dan butir bertugas.
+- Riset: baris bimbingan menampilkan "N dari M poin revisi selesai".
+- Ruang Skripsi: kartu bab menampilkan jumlah literatur dan poin revisi terbuka, dan kolom kanan punya daftar Poin revisi terbuka.
+- Formulir literatur punya pilihan "Dipakai di bab".

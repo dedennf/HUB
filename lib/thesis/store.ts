@@ -2,7 +2,8 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Chapter, Milestone, Section } from './board';
 import type { WritingSession } from './writing';
-import { SPIG_CHAPTERS, SPIG_EXTRAS, SPIG_MILESTONES } from './template';
+import type { ActionItem } from './supervision';
+import { ROMAN, SPIG_CHAPTERS, SPIG_EXTRAS, SPIG_MILESTONES } from './template';
 
 export type Extra = { id: string; title: string; done_at: string | null; sort: number };
 export type ThesisData = { chapters: Chapter[]; sections: Section[]; milestones: Milestone[]; extras: Extra[] };
@@ -68,4 +69,45 @@ export async function loadWriting(db: SupabaseClient, now: Date): Promise<{ runn
   if (error) throw new Error(`Gagal memuat sesi menulis: ${error.message}`);
   const rows = (data ?? []) as RunningSession[];
   return { running: rows.find((r) => !r.ended_at) ?? null, sessions: rows };
+}
+
+export type SupervisionItemView = ActionItem & { done: boolean; task_title: string | null; chapter_label: string | null };
+
+/**
+ * Butir revisi per bimbingan dengan status tugasnya (D-85). Gagal baca (mis. migrasi 0032 belum jalan)
+ * menghasilkan peta kosong supaya halaman tetap terbuka.
+ */
+export async function supervisionItems(db: SupabaseClient, ids?: string[]): Promise<Map<string, SupervisionItemView[]>> {
+  let q = db.from('supervisions').select('id,action_items');
+  if (ids) q = q.in('id', ids);
+  const { data, error } = await q;
+  const out = new Map<string, SupervisionItemView[]>();
+  if (error || !data) return out;
+  const all = data.flatMap((s) => (Array.isArray(s.action_items) ? (s.action_items as ActionItem[]) : []));
+  const taskIds = [...new Set(all.map((x) => x.task_id).filter((x): x is string => !!x))];
+  const chIds = [...new Set(all.map((x) => x.chapter_id).filter((x): x is string => !!x))];
+  const [{ data: tasks }, { data: chs }] = await Promise.all([
+    taskIds.length ? db.from('tasks').select('id,title,status').in('id', taskIds) : Promise.resolve({ data: [] as { id: string; title: string; status: string }[] }),
+    chIds.length ? db.from('thesis_chapters').select('id,number,title').in('id', chIds) : Promise.resolve({ data: [] as { id: string; number: number; title: string }[] }),
+  ]);
+  const tm = new Map((tasks ?? []).map((t) => [t.id, t]));
+  const cm = new Map((chs ?? []).map((c) => [c.id, `Bab ${ROMAN[c.number] ?? c.number}`]));
+  for (const s of data) {
+    const items = (Array.isArray(s.action_items) ? (s.action_items as ActionItem[]) : []).map((x) => {
+      const t = x.task_id ? tm.get(x.task_id) : undefined;
+      // tugas yang sudah dihapus dianggap selesai ditangani
+      return { ...x, done: x.task_id ? !t || t.status === 'done' : false, task_title: t?.title ?? null, chapter_label: x.chapter_id ? cm.get(x.chapter_id) ?? null : null };
+    });
+    if (items.length) out.set(s.id as string, items);
+  }
+  return out;
+}
+
+/** Jumlah literatur per bab (D-85). Gagal baca menghasilkan peta kosong. */
+export async function readingsPerChapter(db: SupabaseClient): Promise<Map<string, number>> {
+  const { data, error } = await db.from('readings').select('linked_chapter_ids');
+  const out = new Map<string, number>();
+  if (error || !data) return out;
+  for (const r of data) for (const id of (r.linked_chapter_ids as string[] | null) ?? []) out.set(id, (out.get(id) ?? 0) + 1);
+  return out;
 }

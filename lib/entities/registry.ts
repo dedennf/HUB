@@ -336,17 +336,18 @@ const reading: EntityDef = {
     { name: 'notes', label: 'Catatan', type: 'textarea' },
     { name: 'linked_target_ids', label: 'Mendukung target', type: 'multiselect', source: 'researchTargets', emptyLabel: 'Belum ada target riset.' },
     { name: 'linked_idea_ids', label: 'Terkait ide', type: 'multiselect', source: 'researchIdeas', emptyLabel: 'Belum ada ide riset.' },
+    { name: 'linked_chapter_ids', label: 'Dipakai di bab', type: 'multiselect', source: 'thesisChapters', emptyLabel: 'Pasang kerangka bab dulu di Ruang Skripsi.' },
   ],
-  defaults: { verification_status: 'unchecked', linked_target_ids: [], linked_idea_ids: [] },
+  defaults: { verification_status: 'unchecked', linked_target_ids: [], linked_idea_ids: [], linked_chapter_ids: [] },
   schema: z.object({
     title: f.text('Judul', 300), authors: f.optText(300), year: f.optInt(1900, 2100), venue: f.optText(200),
     doi: z.preprocess((v) => (typeof v === 'string' ? v.trim().replace(/^https?:\/\/(dx\.)?doi\.org\//i, '') : v), f.optText(200)),
     verification_status: f.choice(values(LIT_STATUS)), inclusion: f.optChoice(values(LIT_INCLUSION)), project_id: f.optUuid(),
     collection: f.optText(120), url: f.optText(500), tags: f.tags(), claim: f.optText(2000), notes: f.optText(4000),
-    linked_target_ids: f.uuidList(), linked_idea_ids: f.uuidList(),
+    linked_target_ids: f.uuidList(), linked_idea_ids: f.uuidList(), linked_chapter_ids: f.uuidList(),
   }),
   toRow: (v) => v,
-  fromRow: (r) => pick(r, ['title', 'authors', 'year', 'venue', 'doi', 'verification_status', 'inclusion', 'project_id', 'collection', 'url', 'tags', 'claim', 'notes', 'linked_target_ids', 'linked_idea_ids']),
+  fromRow: (r) => pick(r, ['title', 'authors', 'year', 'venue', 'doi', 'verification_status', 'inclusion', 'project_id', 'collection', 'url', 'tags', 'claim', 'notes', 'linked_target_ids', 'linked_idea_ids', 'linked_chapter_ids']),
 };
 
 const supervision: EntityDef = {

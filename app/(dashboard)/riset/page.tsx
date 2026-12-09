@@ -9,6 +9,7 @@ import {
 } from '@/lib/data';
 import { formatDayMonth, formatDayShort } from '@/lib/format';
 import { daysUntouched, linkedReadingCounts, summarizeProject } from '@/lib/research';
+import { supervisionItems } from '@/lib/thesis/store';
 import { todayIso } from '@/lib/time';
 
 export const metadata: Metadata = { title: 'Riset' };
@@ -25,6 +26,7 @@ export default async function RisetPage() {
   const [projects, targets, needs, ideas, readings, supervisions] = await Promise.all([
     getResearchProjects(s), getResearchTargets(s), getResearchNeeds(s), getResearchIdeas(s), getReadings(s), getSupervisions(s),
   ]);
+  const supItems = await supervisionItems(s);
   const summary = summarizeProject(projects, targets, supervisions, today);
   const links = linkedReadingCounts(readings);
   const pid = summary ? `&project_id=${summary.project.id}` : '';
@@ -100,6 +102,7 @@ export default async function RisetPage() {
                 <Link key={b.id} href={`/catat/bimbingan/${b.id}${K}`} className="block px-4 py-3 hover:bg-bg">
                   <span className="block text-[14px] font-semibold">{b.supervisor ?? 'Bimbingan'}{b.met_on ? <span className="font-normal text-muted"> · {formatDayMonth(b.met_on)}</span> : null}</span>
                   {b.points && <span className="block text-[13px] text-muted">{b.points}</span>}
+                  {supItems.get(b.id) && <span className="block text-[12px] text-muted">{supItems.get(b.id)!.filter((x) => x.done).length} dari {supItems.get(b.id)!.length} poin revisi selesai</span>}
                   {b.next_on && <span className="block text-[12px] text-accent">Berikutnya {formatDayShort(b.next_on)}</span>}
                 </Link>
               ))}

@@ -13,6 +13,7 @@ const SPEC: Record<string, 'read' | 'write' | 'destructive'> = {
   list_automations: 'read', create_automation: 'write', toggle_automation: 'write', delete_automation: 'destructive', remember: 'write',
   get_nutrition_today: 'read', log_water: 'write', start_fast: 'write', end_fast: 'write',
   search_food: 'read', log_meal: 'write', save_food: 'write', plan_meals: 'write',
+  split_supervision_to_tasks: 'write',
 };
 
 describe('registry tools', () => {

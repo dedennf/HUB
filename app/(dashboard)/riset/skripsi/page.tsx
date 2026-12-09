@@ -9,7 +9,7 @@ import { EmptyState, PageHeader, Section } from '@/components/ui/Section';
 import { db, getResearchProjects } from '@/lib/data';
 import { formatDayMonth } from '@/lib/format';
 import { chapterProgress, countdownLabel, daysSinceTouched, nextMilestone, STATUS_LABEL, STATUS_TONE, thesisProgress } from '@/lib/thesis/board';
-import { loadThesis, loadWriting } from '@/lib/thesis/store';
+import { loadThesis, loadWriting, readingsPerChapter, supervisionItems } from '@/lib/thesis/store';
 import { writingStats } from '@/lib/thesis/writing';
 import { ROMAN } from '@/lib/thesis/template';
 import { todayIso } from '@/lib/time';
@@ -38,7 +38,11 @@ export default async function SkripsiPage({ searchParams }: { searchParams: Prom
     );
   }
 
-  const [{ chapters, sections, milestones, extras }, writing] = await Promise.all([loadThesis(s, project.id), loadWriting(s, new Date())]);
+  const [{ chapters, sections, milestones, extras }, writing, supItems, litCount] = await Promise.all([loadThesis(s, project.id), loadWriting(s, new Date()), supervisionItems(s), readingsPerChapter(s)]);
+  // poin revisi bimbingan yang belum selesai, per bab dan seluruhnya (D-85)
+  const openItems = [...supItems.entries()].flatMap(([sid, xs]) => xs.filter((x) => !x.done).map((x) => ({ ...x, sid })));
+  const openByChapter = new Map<string, number>();
+  for (const x of openItems) if (x.chapter_id) openByChapter.set(x.chapter_id, (openByChapter.get(x.chapter_id) ?? 0) + 1);
   const wStats = writingStats(writing.sessions, today);
   const pid = `&project_id=${project.id}`;
   const percent = thesisProgress(chapters, sections);
@@ -120,6 +124,8 @@ export default async function SkripsiPage({ searchParams }: { searchParams: Prom
                         <p className="mt-1 text-[12px] text-muted">
                           {prog}%{c.word_count ? ` · ${c.word_count.toLocaleString('id-ID')}${c.word_target ? ` dari ${c.word_target.toLocaleString('id-ID')}` : ''} kata` : ''}
                           {idle != null && <span className={idle > IDLE_DAYS ? 'text-warn-fg' : ''}> · {idle === 0 ? 'disentuh hari ini' : `${idle} hari tidak disentuh`}</span>}
+                          {litCount.get(c.id) ? ` · ${litCount.get(c.id)} literatur` : ''}
+                          {openByChapter.get(c.id) ? <span className="font-semibold text-warn-fg"> · {openByChapter.get(c.id)} poin revisi</span> : null}
                         </p>
                       </div>
                       {own.length > 0 && (
@@ -167,6 +173,19 @@ export default async function SkripsiPage({ searchParams }: { searchParams: Prom
                 </div>
               ) : <div className="card"><EmptyState>Belum ada tahapan.</EmptyState></div>}
             </Section>
+            {openItems.length > 0 && (
+              <Section title="Poin revisi terbuka">
+                <div className="card rows overflow-hidden">
+                  {openItems.slice(0, 8).map((x, i) => (
+                    <Link key={`${x.task_id ?? x.sid}-${i}`} href={x.task_id ? `/catat/tugas/${x.task_id}${K}` : `/catat/bimbingan/${x.sid}${K}`} className="block px-4 py-2.5 hover:bg-bg">
+                      <span className="block text-[14px]">{x.text}</span>
+                      <span className="block text-[12px] text-muted">{x.chapter_label ?? 'Tanpa bab'}</span>
+                    </Link>
+                  ))}
+                </div>
+                {openItems.length > 8 && <p className="mt-2 px-1 text-[12px] text-muted">{openItems.length - 8} poin lain ada di halaman Kuliah sebagai tugas.</p>}
+              </Section>
+            )}
             <Section title="Bagian pelengkap" add={{ href: `/catat/pelengkap${K}${pid}`, label: 'Tambah bagian pelengkap' }}>
               {extras.length ? (
                 <div className="card rows overflow-hidden">
