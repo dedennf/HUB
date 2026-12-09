@@ -3,12 +3,14 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { CheckItem } from '@/components/skripsi/CheckItem';
 import { StatusSelect } from '@/components/skripsi/StatusSelect';
+import { WritingPanel } from '@/components/skripsi/WritingPanel';
 import { Chip } from '@/components/ui/Chip';
 import { EmptyState, PageHeader, Section } from '@/components/ui/Section';
 import { db, getResearchProjects } from '@/lib/data';
 import { formatDayMonth } from '@/lib/format';
 import { chapterProgress, countdownLabel, daysSinceTouched, nextMilestone, STATUS_LABEL, STATUS_TONE, thesisProgress } from '@/lib/thesis/board';
-import { loadThesis } from '@/lib/thesis/store';
+import { loadThesis, loadWriting } from '@/lib/thesis/store';
+import { writingStats } from '@/lib/thesis/writing';
 import { ROMAN } from '@/lib/thesis/template';
 import { todayIso } from '@/lib/time';
 import { addSectionAction, installTemplateAction } from './actions';
@@ -36,7 +38,8 @@ export default async function SkripsiPage({ searchParams }: { searchParams: Prom
     );
   }
 
-  const { chapters, sections, milestones, extras } = await loadThesis(s, project.id);
+  const [{ chapters, sections, milestones, extras }, writing] = await Promise.all([loadThesis(s, project.id), loadWriting(s, new Date())]);
+  const wStats = writingStats(writing.sessions, today);
   const pid = `&project_id=${project.id}`;
   const percent = thesisProgress(chapters, sections);
   const next = nextMilestone(milestones, today);
@@ -84,6 +87,12 @@ export default async function SkripsiPage({ searchParams }: { searchParams: Prom
             ) : <p className="text-[13px]">{undated ? `${undated} tahapan belum bertanggal. Isi tanggalnya supaya hitung mundur muncul.` : 'Semua tahapan selesai.'}</p>}
           </section>
         </div>
+      )}
+
+      {chapters.length > 0 && (
+        <WritingPanel projectId={project.id} running={writing.running} stats={wStats}
+          chapters={chapters.map((c) => ({ id: c.id, label: `Bab ${ROMAN[c.number] ?? c.number} ${c.title}` }))}
+          suggestChapter={(chapters.find((c) => ['drafting', 'revising'].includes(c.status)) ?? chapters.find((c) => c.status !== 'approved'))?.id ?? null} />
       )}
 
       {(chapters.length > 0 || milestones.length > 0) && (
