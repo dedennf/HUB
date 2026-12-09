@@ -762,10 +762,10 @@ Setiap fase selesai jika semua kriteria terpenuhi, build lolos, dan preview Verc
 **Fase 1 · Fondasi Data dan Sinkron** (dibagi 1a dan 1b, lihat D-17)
 - [x] Supabase terpasang, migrasi semua tabel Bagian 5, RLS aktif. Diverifikasi di Supabase lokal (image resmi Postgres 17) dan `npm run test:db`. Tinggal `supabase db push` ke proyek pemilik.
 - [x] Auth satu pengguna. Diuji: email lain tidak dikirimi tautan, tautan valid milik pengguna lain ditolak, tautan bisa dibuka di perangkat lain.
-- [ ] Data lama termigrasi tanpa hilang. Importer selesai dan diuji dengan cadangan asli 2026-11-21 (54 data, 5 saldo cocok persis, impor ulang tidak menggandakan). Impor ke database production menunggu proyek Supabase pemilik.
+- [x] Data lama termigrasi tanpa hilang. Importer selesai dan diuji dengan cadangan asli 2026-11-21 (54 data, 5 saldo cocok persis, impor ulang tidak menggandakan). Impor ke production dan pemeriksaan saldo dikonfirmasi pemilik 2026-12-09.
 - [x] Data yang diinput di laptop langsung terlihat di HP. Diuji dua browser: transaksi baru muncul di HP tanpa reload dalam kurang dari 1 detik.
-- [ ] Preview Vercel dicoba di laptop dan HP (menunggu env Supabase di Vercel)
-- [ ] Fase 1b: fitur lama AUDIT Bagian 7 kembali berjalan
+- [x] Preview Vercel dicoba di laptop dan HP. Lolos uji pemilik di perangkat asli 2026-12-09 (`docs/UJI-PERANGKAT.md`).
+- [x] Fase 1b: fitur lama AUDIT Bagian 7 kembali berjalan (sisa terakhir di D-81 dan D-82). Lolos uji pemilik di perangkat asli 2026-12-09 (`docs/UJI-PERANGKAT.md`).
 
 **Fase 1b · Desain** (ditambahkan pemilik, panduan di `docs/DESIGN.md`)
 - [x] Token warna, font, dan mode gelap terpasang
@@ -802,10 +802,10 @@ Setiap fase selesai jika semua kriteria terpenuhi, build lolos, dan preview Verc
 - [x] Rekaman audio dikirim langsung ke Gemini, bukan teks (WAV 16 kHz mono, tanpa speech-to-text di klien)
 - [x] Satu rekaman bisa menghasilkan beberapa aksi
 - [x] Transkrip tampil di riwayat (gelembung pesan suara dan `agent_messages`)
-- [ ] Berjalan di Chrome Android, Safari iPhone, dan browser laptop (diuji otomatis di Chromium laptop dan HP. Safari iPhone dan Chrome Android menunggu uji pemilik di perangkat asli)
+- [x] Berjalan di HP dan browser laptop (diuji otomatis di Chromium laptop dan HP). Lolos uji pemilik di perangkat asli 2026-12-09 (`docs/UJI-PERANGKAT.md`).
 
 **Fase 6 · Otomasi + Notifikasi** (D-50 sampai D-52)
-- [ ] PWA, service worker, push subscription multi perangkat (kode, uji integrasi pengiriman, dan UI selesai. Berlangganan push di perangkat asli menunggu uji pemilik, headless Chromium tidak bisa memberi izin notifikasi)
+- [x] PWA, service worker, push subscription multi perangkat, termasuk mode offline hanya baca (D-82). Lolos uji pemilik di perangkat asli 2026-12-09 (`docs/UJI-PERANGKAT.md`).
 - [x] `pg_cron` → `/api/cron/tick`, aman dari eksekusi ganda (diuji di Supabase lokal: pg_cron + pg_net + Vault, klaim `for update skip locked`)
 - [x] Semua otomasi bawaan Bagian 8.5 berjalan (12 otomasi, isi disusun kode, D-50)
 - [x] Membuat otomasi lewat agen dengan bahasa biasa (ringkasan kartu seperti SPEC 8.4, aturan dijalankan mesin)
@@ -829,12 +829,14 @@ Setiap fase selesai jika semua kriteria terpenuhi, build lolos, dan preview Verc
 
 ## 15. Daftar Uji Akhir
 
-- [ ] Input yang sama lewat teks, suara, dan struk menghasilkan aksi yang setara
-- [ ] Tidak ada data yang berubah tanpa konfirmasi, kecuali otomasi `auto_write` yang diaktifkan pengguna
-- [ ] Undo mengembalikan data dan saldo persis seperti semula
-- [ ] Struk yang sama diunggah dua kali ditolak
-- [ ] Transfer antar akun tidak tercatat sebagai pengeluaran
-- [ ] Waktu relatif ("besok", "Jumat depan", "tadi pagi") dihitung benar di zona Asia/Jakarta
-- [ ] Notifikasi muncul di laptop dan HP, dan tidak muncul di jam tenang
-- [ ] Gemini gagal atau kuota habis → app tetap bisa dipakai secara manual
-- [ ] Fitur lama dari laporan audit tetap berjalan
+Seluruh daftar lolos uji pemilik di perangkat asli 2026-12-09 (`docs/UJI-PERANGKAT.md`).
+
+- [x] Input yang sama lewat teks, suara, dan struk menghasilkan aksi yang setara
+- [x] Tidak ada data yang berubah tanpa konfirmasi, kecuali otomasi `auto_write` yang diaktifkan pengguna
+- [x] Undo mengembalikan data dan saldo persis seperti semula
+- [x] Struk yang sama diunggah dua kali ditolak
+- [x] Transfer antar akun tidak tercatat sebagai pengeluaran
+- [x] Waktu relatif ("besok", "Jumat depan", "tadi pagi") dihitung benar di zona Asia/Jakarta
+- [x] Notifikasi muncul di laptop dan HP, dan tidak muncul di jam tenang
+- [x] Gemini gagal atau kuota habis → app tetap bisa dipakai secara manual
+- [x] Fitur lama dari laporan audit tetap berjalan
