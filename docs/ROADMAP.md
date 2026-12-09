@@ -58,7 +58,7 @@ Tujuannya agar v1 benar-benar selesai sebelum menambah beban baru.
 - [x] Kerjakan sisa D-34: subtugas, gabung kategori, statistik belajar (persen tepat waktu, streak), grafik cashflow 6 bulan. Selesai, lihat D-81.
 - [x] Pemulihan dari cadangan JSON Kompas (D-70).
 - [x] Tautan literatur ke target dan ide di UI (D-71).
-- [ ] Mode offline PWA minimal: shell app dan data terakhir yang dibaca bisa dibuka tanpa sinyal (hanya baca).
+- [x] Mode offline PWA minimal: shell app dan data terakhir yang dibaca bisa dibuka tanpa sinyal (hanya baca). Selesai, lihat D-82.
 - [x] **Meteran Gemini.** Tabel `ai_usage` (tanggal, fitur, model, token masuk, token keluar, status). Halaman diagnosa (D-45) menampilkan pemakaian harian per fitur. Batas harian yang bisa diatur, dengan pesan ramah saat tercapai (SPEC 12 sudah meminta penanganan kuota, ini membuatnya terukur). Selesai, lihat D-68.
 - [x] **Cadangan otomatis mingguan.** Otomasi bawaan baru: ekspor JSON ke bucket privat `backups` tiap Minggu, simpan 8 terakhir, notifikasi bila gagal. Mencegah kehilangan data yang dulu terjadi (D-01). Selesai, lihat D-69.
 - [x] **Jaga Supabase tetap hidup.** Sudah ada sejak D-64: `/api/cron/tick` menyimpan `cron_last_tick` dan halaman Notifikasi memberi peringatan bila lebih dari 20 menit.
