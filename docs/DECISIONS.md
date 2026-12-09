@@ -944,7 +944,7 @@ Pemilik meminta rekomendasi makan tampil di Beranda, bukan hanya di `/makan`.
 ## D-81: Sisa D-34 (subtugas, gabung kategori, statistik belajar, cashflow 6 bulan)
 **Status: Diputuskan**
 
-Bagian dari ROADMAP Fase 9. Mode offline PWA masih terbuka.
+Bagian dari ROADMAP Fase 9. Mode offline PWA dikerjakan terpisah di D-82.
 
 **Subtugas.** Kolom `tasks.parent_id` sudah ada sejak 0003, sekarang punya UI.
 - Halaman ubah tugas punya bagian Subtugas: daftar centang, progres, dan isian cepat. Halaman ubah subtugas menautkan balik ke induknya.
@@ -969,3 +969,19 @@ Bagian dari ROADMAP Fase 9. Mode offline PWA masih terbuka.
 - Batang Masuk dan Keluar berdampingan, satu sumbu rupiah, rata-rata bersih 5 bulan penuh terakhir, dan tabel angka yang bisa dibuka.
 - Hijau dan merah gagal uji pemisahan buta warna di mode gelap, jadi batang Keluar selalu di kanan dan diberi arsiran miring, ditambah legenda ▲ ▼.
 - Transaksi dibaca per 1000 baris (`getAllTransactionsSince`) supaya tidak terpotong batas `max_rows`. Transfer dan transaksi pinjaman tidak dihitung, sama dengan kartu cashflow.
+
+## D-82: Mode offline PWA minimal (hanya baca)
+**Status: Diputuskan**
+
+Item terakhir D-34 dan ROADMAP Fase 9. Sejak Fase 1a (D-17) service worker sengaja tidak meng-cache apa pun. Sekarang `public/sw.js` menyimpan dua cache:
+- `kompas-static-v1`: aset build `/_next/static`, ikon, brand, manifest, dan `/offline.html`. Cache-first, karena nama file berisi hash dan tidak pernah basi. Maks 400 berkas.
+- `kompas-pages-v1`: salinan HTML halaman yang terakhir berhasil dibuka, network-first. Maks 40 halaman, yang paling lama tidak dibuka dibuang lebih dulu.
+
+Perilaku:
+- Saat online, halaman selalu diambil dari server, jadi data tetap segar. Salinan hanya dipakai bila jaringan gagal.
+- Halaman yang belum pernah dibuka di perangkat itu menampilkan `/offline.html` dengan tombol Coba lagi.
+- Pita "Tidak ada sinyal" (`components/shell/NetworkBanner.tsx`) tampil di atas konten selama `navigator.onLine` bernilai false.
+- Tidak pernah di-cache: `/api`, `/auth`, `/login`, `/dev`, server action, dan semua permintaan selain GET. Mencatat dan Ra tetap butuh sinyal. Antrean tulis offline tidak dibuat karena berisiko menggandakan transaksi dan melanggar alur konfirmasi Ra (SPEC 6.3).
+- Privasi: keluar akun (`POST /auth/signout`) dan setiap kali halaman `/login` dibuka (termasuk karena sesi habis) menghapus seluruh salinan halaman. Patokannya halaman tujuan karena pengalihan navigasi tidak terbaca oleh service worker (respons `opaqueredirect`).
+
+Diuji dengan Chromium headless (server tiruan): halaman yang pernah dibuka tampil saat offline, halaman baru menampilkan halaman offline, dan salinan hilang setelah `/login` dibuka. Navigasi antarhalaman lewat `Link` saat offline mengandalkan Next.js yang beralih ke navigasi penuh ketika payload RSC gagal diambil, dan belum diuji di HP asli (masuk daftar uji perangkat SPEC 14).
