@@ -24,6 +24,8 @@ export async function loadOptions(db: Db, def: EntityDef): Promise<Record<string
       .map((t) => ({ value: t.id as string, label: `${t.title} (${t.progress}%)` })),
     researchIdeas: async () => ((await db.from('research_ideas').select('id,content').neq('status', 'discarded').order('created_at')).data ?? [])
       .map((i) => ({ value: i.id as string, label: String(i.content).length > 90 ? `${String(i.content).slice(0, 88)}…` : (i.content as string) })),
+    thesisChapters: async () => ((await db.from('thesis_chapters').select('id,number,title').order('number')).data ?? [])
+      .map((c) => ({ value: c.id as string, label: `Bab ${c.number} ${c.title}` })),
   };
   await Promise.all([...sources].map(async (s) => { out[s] = await load[s](); }));
   return out;

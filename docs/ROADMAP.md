@@ -104,8 +104,8 @@ create table writing_sessions (        -- sesi fokus menulis
 Kolom tambahan: `supervisions.action_items jsonb` (daftar poin revisi dari dosen, masing-masing bisa ditautkan ke `tasks.id` dan `thesis_chapters.id`).
 
 **Fitur:**
-- [ ] Peta jalan menuju sidang: garis waktu milestone dengan hitung mundur ke milestone terdekat. Templat awal mengikuti alur TA SPIG: proposal TA, seminar proposal, pengambilan dan pengolahan data, sidang TA, revisi. Sidang ditargetkan tahun 2027, tanggal pasti diisi pemilik nanti. Semua bisa diubah.
-- [ ] Templat bab dari `2_TEMPLATE LAPORAN TA_2024_rev 1` Prodi SPIG UPI, disimpan sebagai data awal (bukan hardcode di UI) supaya bisa diganti:
+- [x] Peta jalan menuju sidang (Tahap A, D-83): garis waktu milestone dengan hitung mundur ke milestone terdekat. Templat awal mengikuti alur TA SPIG: proposal TA, seminar proposal, pengambilan dan pengolahan data, sidang TA, revisi. Sidang ditargetkan tahun 2027, tanggal pasti diisi pemilik nanti. Semua bisa diubah.
+- [x] Templat bab dari `2_TEMPLATE LAPORAN TA_2024_rev 1` (Tahap A, D-83) Prodi SPIG UPI, disimpan sebagai data awal (bukan hardcode di UI) supaya bisa diganti:
   - Bab I Pendahuluan: 1.1 Latar Belakang Penelitian, 1.2 Identifikasi Masalah, 1.3 Batasan Masalah, 1.4 Rumusan Masalah, 1.5 Tujuan, 1.6 Manfaat, 1.7 Kerangka Pemikiran
   - Bab II Kajian Pustaka: 2.1 Penelitian Terdahulu, lalu dasar teori (jumlah bebas)
   - Bab III Metode Penelitian: 3.1 Lokasi dan Waktu (termasuk Alat dan Bahan), 3.2 Diagram Alir, 3.3 Pelaksanaan, 3.4 Tutorial Penggunaan Software, 3.5 Pengujian Penelitian
@@ -113,7 +113,7 @@ Kolom tambahan: `supervisions.action_items jsonb` (daftar poin revisi dari dosen
   - Bab V Kesimpulan dan Saran: 5.1 Kesimpulan, 5.2 Saran
   - Bagian pelengkap yang dilacak sebagai daftar periksa: abstrak Indonesia dan Inggris, kata pengantar, daftar pustaka, lampiran, curriculum vitae, surat pernyataan bebas plagiat.
   Subbab disimpan di tabel `thesis_sections` (chapter_id, number, title, status, note) dengan status yang sama seperti bab.
-- [ ] Papan bab: kartu per bab dengan status, progres kata, hari sejak disentuh, dan tautan ke literatur yang relevan (`readings.linked_target_ids` sudah ada, ditambah tautan ke bab).
+- [ ] Papan bab: kartu per bab dengan status, progres kata, hari sejak disentuh, dan tautan ke literatur yang relevan (`readings.linked_target_ids` sudah ada, ditambah tautan ke bab). Kartu, status, kata, dan hari sejak disentuh selesai di Tahap A (D-83). Tautan literatur ke bab menyusul di Tahap C.
 - [ ] Bimbingan jadi tugas: setelah mencatat bimbingan, Ra mengusulkan pemecahan poin revisi menjadi tugas dengan tenggat menjelang bimbingan berikutnya. Lewat kartu konfirmasi, bukan langsung.
 - [ ] Sesi fokus menulis: tombol mulai/selesai (timer gaya pomodoro), isi kata tambahan di akhir sesi. Statistik mingguan: jam menulis, kata, streak. Menyentuh `last_touched_at` bab dan target.
 - [ ] Beranda: kartu "Skripsi hari ini" (milestone terdekat, bab yang paling lama tidak disentuh, poin revisi terbuka).
