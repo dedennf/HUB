@@ -29,7 +29,7 @@ const TOOL_LABEL: Record<string, string> = {
   add_research_idea: 'Ide riset', add_research_need: 'Kebutuhan riset', schedule_task_work: 'Jadwal mengerjakan', add_event: 'Acara',
   save_vocab: 'Kosakata', grade_review: 'Nilai review', create_automation: 'Otomasi baru', toggle_automation: 'Otomasi',
   delete_automation: 'Hapus otomasi', remember: 'Ingat',
-  log_water: 'Air minum', start_fast: 'Mulai puasa', end_fast: 'Akhiri puasa', log_meal: 'Catat makan', save_food: 'Katalog makanan',
+  log_water: 'Air minum', start_fast: 'Mulai puasa', end_fast: 'Akhiri puasa', log_meal: 'Catat makan', save_food: 'Katalog makanan', plan_meals: 'Rencana makan',
 };
 const TASK_KIND: Record<string, string> = { assignment: 'Tugas baru', exam: 'Ujian baru', quiz: 'Kuis baru', practicum: 'Praktikum baru' };
 

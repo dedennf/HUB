@@ -1,18 +1,20 @@
 // Akses data modul Makan & Puasa (Tahap A puasa dan air, Tahap B catat makan). Dipakai halaman, server action, otomasi, dan tools Ra.
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { addDays, zonedToIso } from '../time';
+import { addDays, zonedParts, zonedToIso } from '../time';
 import type { Sex } from './akg';
-import { NUTRIENTS, type MealItem, type MealType, type Nutrients } from './meals';
+import { NUTRIENTS, sumItems, type MealItem, type MealType, type Nutrients } from './meals';
+import type { DayPlan, FoodSource, MealSource, PlanItemSnap } from './planner';
 import { scheduledFastHours, type FastingProfile, type OpenSession } from './fasting';
 
 export type NutritionProfile = FastingProfile & {
   id: string; sex: Sex | null; birth_date: string | null; height_cm: number | null; weight_kg: number | null;
   goal: 'maintain' | 'lose_slow'; target_water_ml: number | null; safety_ack_at: string | null;
+  /** Tahap D (D-79) */ daily_food_budget: number | null; avoid: string[]; remind_meals: boolean;
 };
 export type FastSession = OpenSession & { ended_at: string | null; ended_by: string | null; started_by: string };
 export type WaterLog = { id: string; drank_at: string; ml: number; source: string };
 
-const PROFILE_COLS = 'id,sex,birth_date,height_cm,weight_kg,goal,target_water_ml,fasting_enabled,fasting_protocol,eat_start,eat_end,safety_ack_at,remind_window_open,remind_window_close,remind_water,water_interval_min,water_start,water_end';
+const PROFILE_COLS = 'id,sex,birth_date,height_cm,weight_kg,goal,target_water_ml,fasting_enabled,fasting_protocol,eat_start,eat_end,safety_ack_at,remind_window_open,remind_window_close,remind_water,water_interval_min,water_start,water_end,daily_food_budget,avoid,remind_meals';
 
 export async function getNutritionProfile(db: SupabaseClient): Promise<NutritionProfile | null> {
   const { data, error } = await db.from('nutrition_profiles').select(PROFILE_COLS).maybeSingle();
@@ -69,12 +71,12 @@ export type Food = Nutrients & {
 export type MealLog = {
   id: string; eaten_at: string; meal_type: MealType; source: string; note: string | null;
   /** Tahap C (D-78): transaksi pembelian, bila makanan dibeli. */
-  transaction_id: string | null; tx: { amount: number; merchant: string | null } | null;
+  transaction_id: string | null; tx: { amount: number; merchant: string | null; account_id: string | null } | null;
   items: (MealItem & { id: string; food_id: string | null })[] };
 
 const FOOD_COLS: string = `id,name,brand,serving_label,serving_g,source,use_count,${NUTRIENTS.join(',')}`;
 const ITEM_COLS: string = `id,food_id,name,grams,estimate,${NUTRIENTS.join(',')}`;
-const MEAL_COLS: string = `id,eaten_at,meal_type,source,note,transaction_id,transactions(amount,merchant),meal_log_items(${ITEM_COLS})`;
+const MEAL_COLS: string = `id,eaten_at,meal_type,source,note,transaction_id,transactions(amount,merchant,account_id),meal_log_items(${ITEM_COLS})`;
 
 /** Supabase mengembalikan numeric sebagai string: ubah kolom gizi menjadi angka, null tetap null. */
 function nums<T extends Record<string, unknown>>(r: T, keys: readonly string[]): T {
@@ -109,8 +111,8 @@ export async function searchFoods(db: Db, query: string, limit = 8): Promise<Foo
 }
 
 function toMeal(m: unknown): MealLog {
-  const { meal_log_items, transactions, ...rest } = m as Record<string, unknown> & { meal_log_items: Record<string, unknown>[]; transactions: { amount: unknown; merchant: string | null } | null };
-  const tx = transactions ? { amount: Number(transactions.amount), merchant: transactions.merchant } : null;
+  const { meal_log_items, transactions, ...rest } = m as Record<string, unknown> & { meal_log_items: Record<string, unknown>[]; transactions: { amount: unknown; merchant: string | null; account_id: string | null } | null };
+  const tx = transactions ? { amount: Number(transactions.amount), merchant: transactions.merchant, account_id: transactions.account_id ?? null } : null;
   return { ...(rest as Omit<MealLog, 'items' | 'tx'>), tx, items: (meal_log_items ?? []).map((i) => nums(i, [...NUTRIENTS, 'grams']) as unknown as MealLog['items'][number]) };
 }
 
@@ -201,4 +203,90 @@ export async function foodSpendSince(db: Db, fromIso: string): Promise<{ txs: { 
     txs: (data ?? []).map((t) => ({ id: t.id as string, occurred_at: t.occurred_at as string, amount: Number(t.amount), merchant: (t.merchant as string | null) ?? null })),
     budget: cat.monthly_budget == null ? null : Number(cat.monthly_budget),
   };
+}
+
+// ---------- Tahap D: rencana makan (D-79) ----------
+
+export type PlanRowItem = {
+  id: string; slot_time: string; meal_type: MealType; label: string; candidate_key: string; place: string | null;
+  items: PlanItemSnap[]; est_price: number | null; account_id: string | null;
+  energy_kcal: number; protein_g: number | null; sugar_g: number | null; done_meal_log_id: string | null;
+};
+export type PlanRow = { id: string; plan_date: string; status: 'proposed' | 'accepted'; energy_target: number | null; budget: number | null; notes: string[]; items: PlanRowItem[] };
+
+const PLAN_COLS: string = 'id,plan_date,status,energy_target,budget,notes,meal_plan_items(id,slot_time,meal_type,label,candidate_key,place,items,est_price,account_id,energy_kcal,protein_g,sugar_g,done_meal_log_id)';
+function toPlan(r: unknown): PlanRow {
+  const { meal_plan_items, ...rest } = r as Record<string, unknown> & { meal_plan_items: Record<string, unknown>[] };
+  const items = (meal_plan_items ?? []).map((i) => ({
+    ...nums(i, ['energy_kcal', 'protein_g', 'sugar_g', 'est_price']), slot_time: String(i.slot_time).slice(0, 5),
+  }) as unknown as PlanRowItem).sort((a, b) => a.slot_time.localeCompare(b.slot_time));
+  return { ...(nums(rest, ['energy_target', 'budget']) as unknown as Omit<PlanRow, 'items'>), items };
+}
+
+export async function getPlan(db: Db, date: string): Promise<PlanRow | null> {
+  const { data, error } = await db.from('meal_plans').select(PLAN_COLS).eq('plan_date', date).maybeSingle();
+  if (error) throw new Error(`Gagal memuat rencana makan: ${error.message}`);
+  return data ? toPlan(data) : null;
+}
+
+export async function plansBetween(db: Db, from: string, to: string): Promise<PlanRow[]> {
+  const { data } = await db.from('meal_plans').select(PLAN_COLS).gte('plan_date', from).lte('plan_date', to).order('plan_date');
+  return (data ?? []).map(toPlan);
+}
+
+export async function getPlanItem(db: Db, id: string): Promise<(PlanRowItem & { meal_plan_id: string; plan_date: string }) | null> {
+  const { data } = await db.from('meal_plan_items').select('id,meal_plan_id,slot_time,meal_type,label,candidate_key,place,items,est_price,account_id,energy_kcal,protein_g,sugar_g,done_meal_log_id,meal_plans(plan_date)').eq('id', id).maybeSingle();
+  if (!data) return null;
+  const { meal_plans, ...rest } = data as unknown as Record<string, unknown> & { meal_plans: { plan_date: string } | null };
+  return { ...(nums(rest, ['energy_kcal', 'protein_g', 'sugar_g', 'est_price']) as unknown as PlanRowItem & { meal_plan_id: string }), slot_time: String(rest.slot_time).slice(0, 5), plan_date: meal_plans?.plan_date ?? '' };
+}
+
+/** Data mentah untuk mesin rencana: catatan makan 60 hari, katalog, rencana dan total gizi kemarin. */
+export async function plannerData(db: Db, date: string): Promise<{ meals: MealSource[]; foods: FoodSource[]; recent: Map<string, string>; yesterday: Partial<Record<keyof Nutrients, number>> }> {
+  const from = zonedToIso(addDays(date, -60));
+  const [meals, foods, plans] = await Promise.all([
+    mealsBetween(db, from, zonedToIso(date)), listFoods(db, 300), plansBetween(db, addDays(date, -3), addDays(date, -1)),
+  ]);
+  const perTx = new Map<string, number>();
+  for (const m of meals) if (m.transaction_id) perTx.set(m.transaction_id, (perTx.get(m.transaction_id) ?? 0) + 1);
+  const mealSources: MealSource[] = meals.map((m) => ({
+    date: zonedParts(m.eaten_at).date,
+    items: m.items.map(({ id, ...it }) => { void id; return it; }),
+    place: m.tx?.merchant?.trim() || null,
+    price: m.tx && m.transaction_id ? Math.round(m.tx.amount / (perTx.get(m.transaction_id) ?? 1)) : null,
+    account_id: m.tx?.account_id ?? null,
+  }));
+  const recent = new Map<string, string>();
+  for (const p of plans) for (const it of p.items) if ((recent.get(it.candidate_key) ?? '') < p.plan_date) recent.set(it.candidate_key, p.plan_date);
+  const yDate = addDays(date, -1);
+  const ytotals = sumItems(meals.filter((m) => zonedParts(m.eaten_at).date === yDate).flatMap((m) => m.items)).total;
+  return {
+    meals: mealSources,
+    foods: foods.map((f) => ({ ...f, estimate: f.source === 'ai_estimate' })),
+    recent, yesterday: ytotals,
+  };
+}
+
+/** Simpan hasil mesin rencana untuk satu tanggal, menggantikan rencana lama di tanggal itu. */
+export async function savePlan(db: Db, plan: DayPlan, status: 'proposed' | 'accepted', meta: { energy_target: number | null; budget: number | null }): Promise<{ id?: string; error?: string }> {
+  await db.from('meal_plans').delete().eq('plan_date', plan.date);
+  const { data, error } = await db.from('meal_plans').insert({ plan_date: plan.date, status, notes: plan.notes, ...meta }).select('id').single();
+  if (error || !data) return { error: error?.message ?? 'Gagal menyimpan rencana.' };
+  const rows = planItemRows(plan, data.id as string);
+  if (rows.length) {
+    const res = await db.from('meal_plan_items').insert(rows);
+    if (res.error) { await db.from('meal_plans').delete().eq('id', data.id); return { error: res.error.message }; }
+  }
+  return { id: data.id as string };
+}
+
+export function planItemRows(plan: DayPlan, planId: string) {
+  return plan.slots.filter((s) => s.candidate).map((s) => {
+    const c = s.candidate!;
+    return {
+      meal_plan_id: planId, slot_time: s.time, meal_type: s.meal_type, label: c.label.slice(0, 200), candidate_key: c.key.slice(0, 500),
+      place: c.place?.slice(0, 80) ?? null, items: c.items, est_price: c.price, account_id: c.account_id,
+      energy_kcal: c.totals.energy_kcal, protein_g: c.totals.protein_g, sugar_g: c.totals.sugar_g,
+    };
+  });
 }

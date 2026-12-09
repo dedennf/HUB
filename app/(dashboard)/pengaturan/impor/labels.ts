@@ -9,5 +9,6 @@ export const TABLE_LABEL: Record<string, string> = {
   writing_submissions: 'Tulisan', mistake_patterns: 'Pola kesalahan', practice_sessions: 'Sesi latihan',
   nutrition_profiles: 'Profil makan', fasting_sessions: 'Sesi puasa', water_logs: 'Catatan air minum',
   foods: 'Katalog makanan', meal_logs: 'Catatan makan', meal_log_items: 'Item catatan makan',
+  meal_plans: 'Rencana makan', meal_plan_items: 'Menu rencana makan',
 };
 export const tableLabel = (t: string) => TABLE_LABEL[t] ?? t;

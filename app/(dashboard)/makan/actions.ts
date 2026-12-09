@@ -4,8 +4,9 @@ import { z } from 'zod';
 import { requireUser } from '@/lib/auth';
 import { eatEndFor } from '@/lib/nutrition/fasting';
 import { mealTypeFor, NUTRIENTS, per100From, scaleNutrients, type Nutrients } from '@/lib/nutrition/meals';
-import { closeFast, getFood, getNutritionProfile, getOpenFast, insertFast, insertMeal, getMeal, insertWater, targetHoursFor } from '@/lib/nutrition/store';
-import { zonedParts } from '@/lib/time';
+import { closeFast, getFood, getNutritionProfile, getOpenFast, insertFast, insertMeal, getMeal, insertWater, targetHoursFor, getPlan, getPlanItem, planItemRows, savePlan } from '@/lib/nutrition/store';
+import { buildPlans, markPlanItemDone, planInput, swapInPlan } from '@/lib/nutrition/plan-service';
+import { addDays, isIsoDate, todayIso, zonedParts } from '@/lib/time';
 import { createClient } from '@/lib/supabase/server';
 
 export type SaveState = { ok: boolean; message?: string };
@@ -69,6 +70,9 @@ const profileSchema = z.object({
   water_interval_min: z.coerce.number().pipe(z.union([z.literal(60), z.literal(120), z.literal(180)])),
   water_start: time,
   water_end: time,
+  daily_food_budget: optNum(1000, 1_000_000).transform((n) => (n == null ? null : Math.round(n))),
+  avoid: z.array(z.string().trim().min(2).max(40)).max(20),
+  remind_meals: z.boolean(),
 });
 
 export async function saveNutritionProfile(_prev: SaveState, formData: FormData): Promise<SaveState> {
@@ -84,12 +88,15 @@ export async function saveNutritionProfile(_prev: SaveState, formData: FormData)
     eat_end: protocol !== 'custom' && /^\d{2}:\d{2}$/.test(eatStart) ? eatEndFor(protocol as '16_8', eatStart) : g('eat_end'),
     remind_window_open: on('remind_window_open'), remind_window_close: on('remind_window_close'), remind_water: on('remind_water'),
     water_interval_min: g('water_interval_min'), water_start: g('water_start'), water_end: g('water_end'),
+    daily_food_budget: String(g('daily_food_budget')).replace(/[^\d]/g, ''), remind_meals: on('remind_meals'),
+    avoid: [...new Set(String(g('avoid')).split(',').map((w) => w.trim().toLowerCase()).filter((w) => w.length >= 2))],
   });
   if (!parsed.success) {
     const field = String(parsed.error.issues[0]?.path[0] ?? '');
     const MSG: Record<string, string> = {
       height_cm: 'Tinggi badan antara 100 dan 250 cm.', weight_kg: 'Berat badan antara 25 dan 300 kg.', target_water_ml: 'Target air antara 500 dan 6.000 mL.',
       birth_date: 'Tanggal lahir tidak valid.', eat_start: 'Isi jam mulai makan.', eat_end: 'Isi jam selesai makan.', water_start: 'Isi jam mulai pengingat minum.', water_end: 'Isi jam selesai pengingat minum.',
+      daily_food_budget: 'Anggaran makan antara Rp1.000 dan Rp1.000.000 per hari.', avoid: 'Pantangan paling banyak 20 kata, masing-masing 2 sampai 40 huruf.',
     };
     return { ok: false, message: MSG[field] ?? 'Ada isian yang belum benar.' };
   }
@@ -190,4 +197,71 @@ export async function deleteFoodAction(formData: FormData): Promise<void> {
   if (!id.success) return;
   await (await createClient()).from('foods').delete().eq('id', id.data);
   revalidatePath('/makan/katalog');
+}
+
+// ---------- Tahap D (D-79): rencana makan, semuanya tanpa Gemini ----------
+
+function refreshPlan() {
+  revalidatePath('/makan/rencana');
+  refresh();
+}
+
+/** Susun rencana untuk satu tanggal (hari ini sampai 7 hari ke depan). Rencana yang sudah ada isinya dimakan tidak ditimpa. */
+export async function generatePlanAction(formData: FormData): Promise<void> {
+  await requireUser();
+  const today = todayIso();
+  const date = z.string().refine((d) => isIsoDate(d) && d >= today && d <= addDays(today, 7)).safeParse(formData.get('date'));
+  if (!date.success) return;
+  const s = await createClient();
+  const old = await getPlan(s, date.data);
+  if (old?.items.some((i) => i.done_meal_log_id)) return;
+  const { plans, inputs } = await buildPlans(s, [date.data], today);
+  await savePlan(s, plans[0], 'proposed', { energy_target: inputs[0].targets?.energy_kcal ?? null, budget: inputs[0].budget });
+  refreshPlan();
+}
+
+export async function acceptPlanAction(formData: FormData): Promise<void> {
+  await requireUser();
+  const id = z.uuid().safeParse(formData.get('id'));
+  if (!id.success) return;
+  await (await createClient()).from('meal_plans').update({ status: 'accepted' }).eq('id', id.data);
+  refreshPlan();
+}
+
+export async function deletePlanAction(formData: FormData): Promise<void> {
+  await requireUser();
+  const id = z.uuid().safeParse(formData.get('id'));
+  if (!id.success) return;
+  await (await createClient()).from('meal_plans').delete().eq('id', id.data);
+  refreshPlan();
+}
+
+/** Ganti satu slot dengan kandidat terbaik berikutnya. Hanya baris itu yang diubah, slot lain dan tanda "sudah makan" tetap. */
+export async function swapPlanItemAction(formData: FormData): Promise<void> {
+  await requireUser();
+  const id = z.uuid().safeParse(formData.get('id'));
+  if (!id.success) return;
+  const s = await createClient();
+  const item = await getPlanItem(s, id.data);
+  if (!item || item.done_meal_log_id) return;
+  const row = await getPlan(s, item.plan_date);
+  if (!row) return;
+  const input = await planInput(s, item.plan_date, todayIso());
+  const next = swapInPlan(input, row, item.slot_time);
+  const slot = next?.slots.find((x) => x.time === item.slot_time);
+  if (!next || !slot?.candidate || slot.candidate.key === item.candidate_key) return;
+  const [values] = planItemRows({ ...next, slots: [slot] }, row.id);
+  const { meal_plan_id: _p, slot_time: _t, meal_type: _m, ...changes } = values;
+  void _p; void _t; void _m;
+  await s.from('meal_plan_items').update(changes).eq('id', item.id);
+  await s.from('meal_plans').update({ notes: next.notes }).eq('id', row.id);
+  refreshPlan();
+}
+
+export async function donePlanItemAction(formData: FormData): Promise<void> {
+  await requireUser();
+  const id = z.uuid().safeParse(formData.get('id'));
+  if (!id.success) return;
+  await markPlanItemDone(await createClient(), id.data, new Date());
+  refreshPlan();
 }

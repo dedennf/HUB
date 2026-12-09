@@ -1,6 +1,6 @@
 // Service worker Kompas. Tidak meng-cache apa pun (data selalu segar dari server).
 // Fase 6: menerima push (SPEC 9) dan membuka url dari payload saat notifikasi diketuk.
-// D-76: tombol aksi (+250 mL, Akhiri puasa) dikirim ke /api/makan/aksi. Browser tanpa dukungan tombol (iPhone) cukup mengetuk notifikasi.
+// D-76: tombol aksi (+250 mL, Akhiri puasa) dikirim ke /api/makan/aksi. D-79: Sudah makan (id slot rencana ada di url). Browser tanpa dukungan tombol (iPhone) cukup mengetuk notifikasi.
 self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', (event) => {
   event.waitUntil(
@@ -28,12 +28,13 @@ self.addEventListener('push', (event) => {
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
   const target = new URL((event.notification.data && event.notification.data.url) || '/', self.location.origin).href;
-  if (event.action === 'water_250' || event.action === 'end_fast') {
+  if (event.action === 'water_250' || event.action === 'end_fast' || event.action === 'meal_done') {
     event.waitUntil((async () => {
       try {
-        const r = await fetch('/api/makan/aksi', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: event.action }) });
+        const r = await fetch('/api/makan/aksi', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: event.action, item: new URL(target).searchParams.get('item') }) });
         if (r.ok) {
-          await self.registration.showNotification(event.action === 'water_250' ? 'Tercatat: air 250 mL' : 'Puasa diakhiri', { body: event.action === 'water_250' ? '' : 'Selamat makan.', icon: '/icon-192.png', tag: 'nutrition-ack', data: { url: '/makan' } });
+          const ACK = { water_250: ['Tercatat: air 250 mL', ''], end_fast: ['Puasa diakhiri', 'Selamat makan.'], meal_done: ['Makan tercatat', 'Sesuai rencana. Selamat makan.'] }[event.action];
+          await self.registration.showNotification(ACK[0], { body: ACK[1], icon: '/icon-192.png', tag: 'nutrition-ack', data: { url: '/makan' } });
           return;
         }
       } catch { /* jatuh ke membuka app */ }

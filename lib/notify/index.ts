@@ -5,7 +5,7 @@ import { deliverAfter, type Quiet } from '@/lib/automation/time';
 
 export type NotifyCategory = 'briefing' | 'recap' | 'deadline' | 'task' | 'bill' | 'budget' | 'anomaly' | 'english' | 'research' | 'automation' | 'nutrition';
 /** Tombol di notifikasi push (Android, desktop). Ditangani public/sw.js lewat `action`. */
-export type PushAction = { action: 'water_250' | 'end_fast'; title: string };
+export type PushAction = { action: 'water_250' | 'end_fast' | 'meal_done'; title: string };
 export type NotificationInput = {
   title: string; body?: string; url?: string; category: NotifyCategory;
   /** Kunci unik per pengguna. Notifikasi dengan kunci yang sudah ada dilewati. */

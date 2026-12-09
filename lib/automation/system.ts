@@ -12,7 +12,8 @@ import { waterTarget } from '@/lib/nutrition/akg';
 import {
   formatDuration, hhmm as clock, scheduledFastHours, scheduledStartDue, staleSessionEnd, waterSlotDue, windowCloseSoonDue, windowOpenDue,
 } from '@/lib/nutrition/fasting';
-import { closeFast, getNutritionProfile, getOpenFast, insertFast, waterOn } from '@/lib/nutrition/store';
+import { mealReminderDue } from '@/lib/nutrition/planner';
+import { closeFast, getNutritionProfile, getOpenFast, getPlan, insertFast, mealsOn, waterOn } from '@/lib/nutrition/store';
 import { dailyCron, inQuiet, type Quiet } from './time';
 
 export type TickEnv = {
@@ -58,11 +59,15 @@ async function briefing(env: TickEnv): Promise<RunOutput> {
   ]);
   // satu kosakata hari ini (SPEC 8.5): kata jatuh tempo yang paling lama, atau kata terbaru
   const { data: word } = await db.from('vocab').select('term,meaning_id').order('due_at').limit(1).maybeSingle();
+  // rencana makan hari ini (D-79), tabel bisa belum ada sebelum migrasi 0028
+  const plan = await getPlan(db, today).catch(() => null);
+  const mealLine = plan?.status === 'accepted' && plan.items.length ? `Rencana makan: ${plan.items.map((i) => `${clock(i.slot_time).replace(':', '.')} ${i.label}`).join(', ').slice(0, 160)}.` : '';
   const lines = [
     classes.length ? `Kuliah: ${classes.map((c) => `${c.course ?? 'kelas'} ${c.start.replace(':', '.')}`).join(', ')}` : 'Tidak ada kuliah hari ini.',
     tasks.length ? `Tenggat dekat: ${tasks.slice(0, 3).map((t) => `${t.title} (${dayName(zonedParts(t.due_at!).date, today)} ${hm(t.due_at!)})`).join(', ')}` : '',
     bills.length ? `Tagihan: ${bills.map((b) => `${b.name} ${formatRp(b.amount)} ${dayName(b.next_due_date, today)}`).join(', ')}` : '',
     ...accounts.filter((a) => a.balance < 50_000).map((a) => `Saldo ${a.name} tinggal ${formatRp(a.balance)}.`),
+    mealLine,
     word ? `Kata hari ini: ${word.term}${word.meaning_id ? ` (${word.meaning_id})` : ''}${vocab > 1 ? `, plus ${vocab - 1} kata lain siap diulang` : ''}.` : '',
   ].filter(Boolean);
   const n = await env.notify({ title: 'Briefing pagi', body: lines.join('\n'), url: '/', category: 'briefing', dedupe_key: `briefing:${today}` });
@@ -334,6 +339,38 @@ async function water(env: TickEnv): Promise<RunOutput> {
   return ok(`Slot ${slot}, ${total} mL`, Number(n));
 }
 
+/**
+ * Pengingat makan dari rencana (D-79): di jam tiap menu rencana yang dipakai, lalu 45 menit kemudian bila belum ada
+ * catatan makan di sekitar jam itu. Isi dari rencana, tanpa Gemini. Dilewati saat jam tenang dan tidak dikirim menyusul.
+ */
+async function mealPlan(env: TickEnv): Promise<RunOutput> {
+  const { db, now, today } = env;
+  const p = await getNutritionProfile(db);
+  if (!p?.remind_meals) return ok('Pengingat makan tidak aktif', 0, { skipped: true });
+  const plan = await getPlan(db, today);
+  if (!plan || plan.status !== 'accepted') return ok('Tidak ada rencana yang dipakai hari ini', 0, { skipped: true });
+  const nowHm = zonedParts(now.toISOString()).time;
+  const due = plan.items.map((i) => ({ i, kind: i.done_meal_log_id ? null : mealReminderDue(i.slot_time, nowHm) })).filter((x) => x.kind);
+  if (!due.length) return ok('Bukan jam makan', 0, { skipped: true });
+  if (inQuiet(now, env.quiet)) return ok('Jam tenang, pengingat makan dilewati', 0, { skipped: true });
+  const meals = due.some((x) => x.kind === 'late') ? await mealsOn(db, today) : [];
+  let n = 0;
+  for (const { i, kind } of due) {
+    const price = i.est_price != null ? ` · ±${formatRp(i.est_price)}` : '';
+    if (kind === 'late') {
+      const slotMs = new Date(zonedToIso(today, i.slot_time)).getTime();
+      if (meals.some((m) => Math.abs(new Date(m.eaten_at).getTime() - slotMs) <= 90 * 60_000)) continue;
+    }
+    if (await env.notify({
+      title: kind === 'time' ? `Waktunya makan: ${i.label}`.slice(0, 90) : 'Makan belum dicatat',
+      body: kind === 'time' ? `${clock(i.slot_time).replace(':', '.')}${i.place ? ` · ${i.place}` : ''}${price} · ±${Math.round(i.energy_kcal)} kkal` : `Rencana ${clock(i.slot_time).replace(':', '.')}: ${i.label}. Tekan Sudah makan bila sesuai rencana.`,
+      url: `/makan?item=${i.id}`, category: 'nutrition', dedupe_key: `meal-${kind}:${today}:${i.id}`,
+      actions: [{ action: 'meal_done', title: 'Sudah makan' }],
+    })) n++;
+  }
+  return ok(`${due.length} slot rencana`, n);
+}
+
 export const SYSTEM_AUTOMATIONS: SystemDef[] = [
   { key: 'briefing', name: 'Briefing pagi', mode: 'agent', description: 'Kuliah hari ini, tenggat terdekat, tagihan, saldo kritis, kosakata', trigger: (s) => ({ type: 'schedule', cron: dailyCron(s.briefing_time, '06:30') }), run: briefing },
   { key: 'recap', name: 'Rekap malam', mode: 'agent', description: 'Pengeluaran hari ini, tugas selesai, persiapan besok', trigger: (s) => ({ type: 'schedule', cron: dailyCron(s.recap_time, '21:00') }), run: recap },
@@ -349,6 +386,7 @@ export const SYSTEM_AUTOMATIONS: SystemDef[] = [
   { key: 'busy_week', name: 'Penyeimbang minggu padat', mode: 'agent', description: 'Minggu padat tugas atau ujian: saran mengurangi beban lain', trigger: () => ({ type: 'schedule', cron: '0 6 * * 1' }), run: busyWeek },
   { key: 'backup', name: 'Cadangan otomatis', mode: 'rule', auto_write: true, description: 'Tiap Minggu dini hari, simpan 8 cadangan terakhir di penyimpanan privat', trigger: () => ({ type: 'schedule', cron: '30 2 * * 0' }), run: backup },
   { key: 'fasting', name: 'Puasa terjadwal', mode: 'rule', auto_write: true, description: 'Mulai puasa saat jendela makan tutup, pengingat jendela buka dan satu jam sebelum tutup', trigger: () => ({ type: 'schedule', cron: EVERY_TICK }), run: fasting },
+  { key: 'meal_plan', name: 'Pengingat makan', mode: 'rule', description: 'Di jam tiap menu rencana makan, dan 45 menit kemudian bila belum dicatat', trigger: () => ({ type: 'schedule', cron: EVERY_TICK }), run: mealPlan },
   { key: 'water', name: 'Pengingat minum', mode: 'rule', description: 'Tiap 1 sampai 3 jam sesuai profil makan, dilewati bila baru minum', trigger: () => ({ type: 'schedule', cron: EVERY_TICK }), run: water },
 ];
 export const systemByKey = new Map(SYSTEM_AUTOMATIONS.map((d) => [d.key, d]));

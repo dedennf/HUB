@@ -44,7 +44,7 @@ const UNDOABLE = new Set([
   'transactions', 'tasks', 'task_work_slots', 'events', 'courses', 'course_schedules', 'materials', 'bills', 'investments',
   'research_targets', 'research_ideas', 'research_needs', 'vocab', 'vocab_reviews', 'writing_submissions', 'mistake_patterns',
   'automations', 'agent_memory',
-  'water_logs', 'fasting_sessions', 'meal_logs', 'foods',
+  'water_logs', 'fasting_sessions', 'meal_logs', 'foods', 'meal_plans', 'meal_plan_items',
 ]);
 
 /** Balik semua operasi (urutan terbalik). Saldo akun ikut kembali lewat pemicu database. */
